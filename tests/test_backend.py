@@ -5,13 +5,12 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
-from hanafubuki_extension.protocol import read_frame, write_frame
-from support import PYTHON, ROOT, SDK, environment, known
+from guest_host import ExtensionGuest
+from support import PYTHON, ROOT, environment
 
 from hanafubuki_llama.record import write_record
 from hanafubuki_llama.releases import RELEASES_URL, host_platform
@@ -30,53 +29,26 @@ class Host:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             cwd=ROOT,
-            env={**environment(SDK), "HANAFUBUKI_EXTENSION_DATA": str(data_dir)},
+            env={**environment(), "HANAFUBUKI_EXTENSION_DATA": str(data_dir)},
         )
-        self.stdin = known(self.process.stdin)
-        self.stdout = known(self.process.stdout)
-        self.stderr = known(self.process.stderr)
         self.answers = answers
         self.calls: list[tuple[str, Any]] = []
-        self._next = 1
-        self._lock = threading.Lock()
+        self.guest = ExtensionGuest(self.process, self._answer)
 
     def call(self, method: str, params: Any = None) -> dict[str, Any]:
-        """Sends a request and returns its response, answering the backend meanwhile."""
-        with self._lock:
-            call_id = self._next
-            self._next += 1
-            write_frame(
-                self.stdin,
-                {"jsonrpc": "2.0", "id": call_id, "method": method, "params": params or {}},
-            )
-            while True:
-                message = read_frame(self.stdout)
-                assert message is not None, self.stderr.read().decode()
-                if "method" not in message:
-                    assert message["id"] == call_id
-                    return message
-                self.calls.append((message["method"], message.get("params")))
-                if "id" in message:
-                    write_frame(self.stdin, self._answer(message))
+        return self.guest.call(method, params)
 
-    def _answer(self, message: dict[str, Any]) -> dict[str, Any]:
-        answer = self.answers.get(message["method"])
+    def _answer(self, method, params):
+        self.calls.append((method, params))
+        answer = self.answers.get(method)
         if answer is None:
-            return {
-                "jsonrpc": "2.0",
-                "id": message["id"],
-                "error": {"code": -32601, "message": f"no method {message['method']}"},
-            }
-        result = answer(message.get("params") or {}) if callable(answer) else answer
-        return {"jsonrpc": "2.0", "id": message["id"], "result": result}
+            return {"error": {"code": -32601, "message": f"no method {method}"}}
+        return {"result": answer(params) if callable(answer) else answer}
 
     def close(self) -> int:
-        self.call("shutdown")
-        self.stdin.close()
-        code = self.process.wait(timeout=10)
-        self.stdout.close()
-        self.stderr.close()
-        return code
+        assert self.call("shutdown") == {"result": {}}
+        self.guest.close()
+        return self.process.wait(timeout=10)
 
 
 @pytest.fixture
@@ -127,19 +99,19 @@ def host(tmp_path, instance):
     initialized = host.call(
         "initialize",
         {
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "extension": {"id": "io.github.licyk.llama-cpp", "version": "0.1.0"},
             "dataDir": str(data),
             "locale": "en",
         },
     )
-    assert initialized["result"]["protocolVersion"] == 1
+    assert initialized["result"]["protocolVersion"] == 2
     yield host
     assert host.close() == 0
 
 
-def test_ping_and_hooks(host):
-    assert host.call("ping")["result"] == {}
+def test_unknown_call_is_reported(host):
+    assert host.call("unknown")["error"]["code"] == -32601
 
 
 def test_validate_spec(host):
@@ -222,6 +194,21 @@ def test_launch_plan(host):
         "provider.launchPlan", {"type": TYPE, "role": "api", "values": {}, "instance": {}}
     )
     assert unknown["error"]["code"] == -32602
+
+
+def test_launch_values_override_install_values_next_start(host):
+    request = {
+        "type": TYPE,
+        "role": "ui",
+        "port": 4321,
+        "instance": {"id": "i1"},
+        "values": {"contextSize": 8192, "gpuLayers": 7, "extraArgs": "--verbose"},
+        "launchValues": {"contextSize": 0, "extraArgs": "--jinja"},
+    }
+    argv = host.call("provider.launchPlan", request)["result"]["argv"]
+    assert argv[-5:] == ["--ctx-size", "0", "--gpu-layers", "7", "--jinja"]
+    request["launchValues"] = {"extraArgs": "--port=8088"}
+    assert host.call("provider.launchPlan", request)["error"]["code"] == -32602
 
 
 def test_the_status_panel_and_the_update_check(host, instance):
@@ -368,7 +355,7 @@ def test_the_panel_reads_the_components_the_host_lists(tmp_path, instance):
     host.call(
         "initialize",
         {
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "extension": {"id": "io.github.licyk.llama-cpp"},
             "dataDir": str(data),
         },

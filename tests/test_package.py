@@ -53,9 +53,9 @@ def test_the_manifest():
     data = manifest()
     assert data["id"] == "io.github.licyk.llama-cpp"
     assert re.match(r"^\d+\.\d+\.\d+$", data["version"])
-    assert data["engines"] == {"hanafubuki": ">=0.3.35, <0.4", "api": 1}
+    assert data["engines"] == {"hanafubuki": ">=0.4.16, <0.5", "api": 2}
     assert data["update"] == {"url": f"{RELEASES}/latest/download/latest.json"}
-    assert data["backend"] == {"python": "backend/main.py", "sdWebuiAllInOne": True}
+    assert data["backend"] == {"python": "backend/main.py", "requirements": "requirements.txt"}
     assert data["permissions"]["instances"] == "own-types"
     contributes = data["contributes"]
     for path in (data["backend"]["python"], contributes["settings"]):
@@ -78,6 +78,10 @@ def test_the_type():
     assert server["readiness"] == {"http": "/health", "timeoutSeconds": 600}
     assert "command" not in server
     names = {parameter["name"] for parameter in data["install"]["parameters"]}
+    launch_fields = {field["name"]: field for field in data["launch"]["parameters"]}
+    assert set(launch_fields) == {"contextSize", "gpuLayers", "extraArgs"}
+    assert launch_fields.keys() <= names
+    assert all("default" not in field for field in launch_fields.values())
     for signature in data["discovery"]:
         assert set(signature["values"]) <= names
         assert set(signature["components"]) == {"core", "models"}
@@ -126,6 +130,7 @@ def test_the_archive_holds_the_package_only(tmp_path):
     for required in (
         "hanafubuki-extension.toml",
         "backend/main.py",
+        "requirements.txt",
         "scripts/install.py",
         "hanafubuki_llama/releases.py",
         "types/server.toml",

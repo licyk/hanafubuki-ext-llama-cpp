@@ -1,9 +1,4 @@
-"""Helpers shared by the tests: the paths, and a subprocess environment.
-
-``HANAFUBUKI_SDK`` names the extension SDK's directory (``sdk/python`` of a
-Hanafubuki checkout) and ``SD_WEBUI_ALL_IN_ONE`` a checkout of
-sd-webui-all-in-one; both default to sibling checkouts of this repository.
-"""
+"""Paths and subprocess environment for the installer tests."""
 
 from __future__ import annotations
 
@@ -13,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-SDK = Path(os.environ.get("HANAFUBUKI_SDK", ROOT.parent / "Hanafubuki-dev" / "sdk" / "python"))
 SD_WEBUI_ALL_IN_ONE = Path(
     os.environ.get("SD_WEBUI_ALL_IN_ONE", ROOT.parent / "sd-webui-all-in-one")
 )

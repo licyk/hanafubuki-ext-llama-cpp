@@ -42,12 +42,15 @@ class Site:
     def __init__(self) -> None:
         self.routes: dict[str, bytes] = {}
         self.requests: list[str] = []
+        self.authenticated: list[str] = []
         site = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 path = self.path.split("?", 1)[0]
                 site.requests.append(path)
+                if self.headers.get("Authorization"):
+                    site.authenticated.append(path)
                 body = site.routes.get(path)
                 if body is None:
                     self.send_error(404)
@@ -285,7 +288,9 @@ def test_a_cuda_build_gets_its_runtime(site, tmp_path):
     assert record["runtime"] == "cudart-llama-b102-bin-ubuntu-cuda-12.8-x64.tar.gz"
 
 
-def test_a_hugging_face_model_is_downloaded_once(site, tmp_path):
+def test_a_hugging_face_model_is_downloaded_once(site, tmp_path, monkeypatch):
+    monkeypatch.setenv("HF_TOKEN", "test-only")
+    monkeypatch.setenv("GITHUB_TOKEN", "test-only")
     publish_two(site)
     model = b"GGUF" + b"\0" * 2048
     site.routes["/api/models/owner/repo/tree/main/Q4"] = json.dumps(
@@ -303,6 +308,7 @@ def test_a_hugging_face_model_is_downloaded_once(site, tmp_path):
     args = ("--hf-repo", "owner/repo", "--hf-file", "Q4/tiny.gguf", "--hf-endpoint", site.url)
     assert_ok(install(site, tmp_path, *args))
     assert (tmp_path / "models" / "tiny.gguf").read_bytes() == model
+    assert site.authenticated == []
     site.requests.clear()
     result = install(site, tmp_path, *args)
     assert_ok(result)

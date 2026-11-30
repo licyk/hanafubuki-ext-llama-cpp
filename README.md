@@ -25,13 +25,7 @@ up to date.
 
 ## Requirements
 
-- Hanafubuki 0.3.35 or later (below 0.4): types an extension's backend
-  provides with `{host.python}`, `{extension.root}` and `[environment]`, the
-  declarative terminal, preview images, discovery signatures,
-  `sdWebuiAllInOne` for Python backends, and the component map of an
-  instance (the update check and the status panel read `core` and
-  `models` where the instance has them, a models folder of yours
-  included), `[update]`, and the `update-check` operation.
+- Hanafubuki 0.4.16 or later in the 0.4 series. The application installs the SDK from the package requirements and runs the backend as an API 2 Kardia guest.
 - Nothing else: the backend and the install script run on Hanafubuki's
   managed Python, and llama.cpp's builds need no installation. A GPU build
   needs the GPU's driver (and for ROCm, SYCL or OpenVINO their runtimes).
@@ -56,8 +50,7 @@ The manifest's `[update] url` is the newest GitHub release's `latest.json`
 Hanafubuki reads it once a day and on **Check for Updates**, and offers
 **Update to <version>** on the extension's card when a release is newer than
 the installed one; it never installs one by itself. A development link is
-never checked. Versions before 0.1.3 name no update source: install 0.1.3
-once by hand. (This is the extension's own update; llama.cpp itself is
+never checked. Versions before 0.1.3 name no update source: install a release compatible with your Hanafubuki version manually. (This is the extension's own update; llama.cpp itself is
 updated from each instance's Maintenance section.)
 
 The extension has no frame of its own: its status panel is a schema panel,
@@ -92,6 +85,8 @@ action may not change an instance's files anyway. A frame would add a Vue
 build (whose `node_modules` cannot live in a linked folder) for nothing the
 panel cannot show.
 
+Under **Launch**, set the context size, GPU layer count or extra arguments for the next start. An empty launch field uses its installation value. The status panel reads the component paths reported by Hanafubuki, including relocated folders.
+
 ### Settings
 
 | Setting | Values |
@@ -116,8 +111,6 @@ process with the user's rights; the permissions gate only the host API.
 
 - Gated Hugging Face repositories are not supported (the downloader sends no
   token); download such a model yourself into `models`.
-- The status panel reads `<instance>/core` and `<instance>/models`: an
-  instance imported with other component folders shows "Not installed".
 - A discovered instance takes the default parameters (the CPU build): set
   the build with Update's values before updating it.
 - A CUDA build on Linux downloads its runtime too (about 600 MB).
@@ -136,10 +129,7 @@ images/preview.png        the type's preview (tools/make_preview.py screenshots 
 tests/                    the tests
 ```
 
-The tests use a Hanafubuki checkout for the extension SDK and a
-sd-webui-all-in-one checkout, by default the sibling folders
-`../Hanafubuki-dev` and `../sd-webui-all-in-one`; set `HANAFUBUKI_SDK` (the
-SDK's `sdk/python` folder) and `SD_WEBUI_ALL_IN_ONE` to use others.
+Install the development dependencies with `python -m pip install -r requirements.txt "pykardia[host]==0.6.0" pytest`. The installer tests use a sibling `../sd-webui-all-in-one` checkout (override with `SD_WEBUI_ALL_IN_ONE`).
 
 ```sh
 python -m pytest                          # Python 3.11 or later
@@ -168,7 +158,7 @@ python -m ty check --python "$(command -v python)" .
 python scripts/package.py      # writes dist/io.github.licyk.llama-cpp-<version>.zip and dist/latest.json
 ```
 
-The archive holds the package only (the manifest, `backend`, `scripts/install.py`,
+The archive holds the package only (the manifest, `requirements.txt`, `backend`, `scripts/install.py`,
 `hanafubuki_llama`, `types`, `ui`, `schemas`, `locales`, `images`, the README
 and the license), not the tests, tools or development files.
 
@@ -202,9 +192,10 @@ GPL-3.0-only.
 - **实例类型** *llama.cpp 服务器*：可选 CPU、CUDA 12/13、Vulkan、ROCm、SYCL、OpenVINO、Metal 构建，按平台提供 llama.cpp 实际发布的构建；CUDA 构建会附带 CUDA 运行库。
 - **模型**：默认使用模型文件夹（在服务器页面中选择模型），也可在安装时从 Hugging Face 下载，或使用本机的 GGUF 文件。
 - **下载**：安装脚本 `scripts/install.py` 在 Hanafubuki 的托管 Python 上运行，使用 sd-webui-all-in-one 的下载器（GitHub / Hugging Face 镜像、SHA-256 校验、断点续传、实例代理）与 `extract_archive`。
+- **启动配置**：在实例的“启动”页可修改上下文大小、GPU 层数和附加参数，下次启动生效。留空沿用安装值。状态面板会跟随宿主记录的组件目录。
 - **更新**：在实例的维护中运行“更新”；版本为 `latest` 时安装最新发布版本。实例管理中的 *llama.cpp* 面板显示已安装构建、最新版本与模型列表。
 - **终端**：llama.cpp 的程序在 `PATH` 上；**发现**：含 `core/llama-server` 与 `models` 的文件夹可被实例发现导入。
 
-需要 Hanafubuki 0.3.32 及以上（低于 0.4）。可通过“设置 > 扩展”安装 Release 中的打包文件，或以开发链接方式链接本仓库文件夹（文件夹内不能有符号链接）。
+需要 Hanafubuki 0.4.16 及以上（低于 0.5）。宿主通过 requirements 安装 PyPI SDK，再以 API 2 启动 Kardia 后端。可通过“设置 > 扩展”安装 Release 中的打包文件，或以开发链接方式链接本仓库文件夹（文件夹内不能有符号链接）。
 
-**扩展更新**：清单的 `[update] url` 指向最新 GitHub Release 的 `latest.json`。Hanafubuki 每天及点击“检查更新”时读取它，有新版本时在扩展卡片上提供更新，但不会自动安装；开发链接不检查更新。0.1.3 之前的版本没有更新源，需手动安装一次 0.1.3。打包：`python scripts/package.py` 生成安装包和 `latest.json`，发布时将两者一起上传到 Release `v<version>`。
+**扩展更新**：清单的 `[update] url` 指向最新 GitHub Release 的 `latest.json`。Hanafubuki 每天及点击“检查更新”时读取它，有新版本时在扩展卡片上提供更新，但不会自动安装；开发链接不检查更新。0.1.3 之前的版本没有更新源，需手动安装与当前 Hanafubuki 版本匹配的发行包。打包：`python scripts/package.py` 生成安装包和 `latest.json`，发布时将两者一起上传到 Release `v<version>`。

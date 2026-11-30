@@ -19,7 +19,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, Handler, Host, RpcError, run
+from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, Handler, Host, RpcError, run_guest
 
 from hanafubuki_llama import releases as rel
 from hanafubuki_llama.record import list_models, read_record
@@ -124,7 +124,7 @@ class Releases:
                 return
         try:
             partial = f"cache/releases-{os.getpid()}-{threading.get_ident()}.json"
-            result = host.call("download.fetch", {"url": rel.RELEASES_URL, "destination": partial})
+            result = host.download_fetch({"url": rel.RELEASES_URL, "destination": partial})
             os.replace(result["path"], self._dir / "releases.json")
             self.error = None
         except (RpcError, OSError, KeyError, TypeError) as error:
@@ -190,7 +190,14 @@ class Backend(Handler):
         return validate(values, *rel.host_platform())
 
     def install_plan(
-        self, host: Host, type_id: str, kind: str, values: dict[str, Any], instance: dict[str, Any]
+        self,
+        host: Host,
+        type_id: str,
+        kind: str,
+        values: dict[str, Any],
+        instance: dict[str, Any],
+        *,
+        recreate_components: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """One ``run`` step: ``scripts/install.py`` on the managed Python.
 
@@ -202,11 +209,12 @@ class Backend(Handler):
             kind: ``install``, ``reinstall`` or ``update``.
             values: The install parameters.
             instance: The instance.
+            recreate_components: Components the host recreates before running the plan.
 
         Returns:
             The steps.
         """
-        settings = host.call("settings.get").get("values", {})
+        settings = host.settings_get().get("values", {})
         command = [
             "{host.python}",
             "{extension.root}/scripts/install.py",
@@ -250,6 +258,8 @@ class Backend(Handler):
         port: int,
         values: dict[str, Any],
         instance: dict[str, Any],
+        *,
+        launch_values: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """The ``ui`` role's ``llama-server`` command.
 
@@ -260,6 +270,7 @@ class Backend(Handler):
             port: Its port, which the command names as ``{port}``.
             values: The install parameters.
             instance: The instance.
+            launch_values: Per-instance overrides from the Launch section.
 
         Returns:
             The argv and environment.
@@ -269,7 +280,11 @@ class Backend(Handler):
         """
         if role != "ui":
             raise RpcError(INVALID_PARAMS, f"the type has no server role `{role}`")
-        return {"argv": server_argv(values, rel.host_platform()[0]), "env": {}}
+        try:
+            argv = server_argv({**values, **(launch_values or {})}, rel.host_platform()[0])
+        except ValueError as error:
+            raise RpcError(INVALID_PARAMS, str(error)) from error
+        return {"argv": argv, "env": {}}
 
     def check_update(
         self, host: Host, type_id: str, values: dict[str, Any], instance: dict[str, Any]
@@ -346,6 +361,7 @@ class Backend(Handler):
         action: str,
         values: dict[str, Any],
         context: dict[str, Any],
+        row: str | None = None,
     ) -> str:
         """``check``: fetches the releases now and says whether an update exists.
 
@@ -355,6 +371,7 @@ class Backend(Handler):
             action: The action.
             values: Its form's values (none).
             context: The instance.
+            row: Selected table row, unused by this action.
 
         Returns:
             The notice.
@@ -470,4 +487,4 @@ def _size(size: int) -> str:
 
 
 if __name__ == "__main__":
-    run(Backend())
+    run_guest(Backend())

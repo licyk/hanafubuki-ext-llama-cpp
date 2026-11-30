@@ -58,13 +58,9 @@ def validate(values: dict[str, Any], os_name: str, arch: str) -> dict[str, str]:
         if not _hf_file_ok(hf_file):
             issues["hfFile"] = "write the .gguf file's path in the repository"
     try:
-        extra = split_args(_text(values, "extraArgs"), os_name)
+        _extra_argv(values, os_name)
     except ValueError as error:
-        issues["extraArgs"] = f"cannot be split into arguments: {error}"
-    else:
-        reserved = [arg for arg in extra if arg.split("=", 1)[0] in _RESERVED]
-        if reserved:
-            issues["extraArgs"] = f"{', '.join(_RESERVED)} are set by Hanafubuki"
+        issues["extraArgs"] = str(error)
     return issues
 
 
@@ -96,8 +92,18 @@ def server_argv(values: dict[str, Any], os_name: str) -> list[str]:
         value = values.get(name)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             argv += [flag, str(int(value))]
-    argv += [escape(arg) for arg in split_args(_text(values, "extraArgs"), os_name)]
+    argv += [escape(arg) for arg in _extra_argv(values, os_name)]
     return argv
+
+
+def _extra_argv(values: dict[str, Any], os_name: str) -> list[str]:
+    try:
+        extra = split_args(_text(values, "extraArgs"), os_name)
+    except ValueError as error:
+        raise ValueError(f"cannot be split into arguments: {error}") from error
+    if any(arg.split("=", 1)[0] in _RESERVED for arg in extra):
+        raise ValueError(f"{', '.join(_RESERVED)} are set by Hanafubuki")
+    return extra
 
 
 def model_file_name(values: dict[str, Any]) -> str:

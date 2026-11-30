@@ -1,11 +1,7 @@
-"""Puts the repository and the extension SDK on the import path (see ``support``)."""
-
-from __future__ import annotations
+"""Allow the tests to import the extension package."""
 
 import sys
 
-from support import ROOT, SDK
+from support import ROOT
 
-for path in (ROOT, SDK):
-    if str(path) not in sys.path:
-        sys.path.insert(0, str(path))
+sys.path.insert(0, str(ROOT))

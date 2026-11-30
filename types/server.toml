@@ -106,6 +106,28 @@ label = { key = "ext.io.github.licyk.llama-cpp.parameters.extraArgs" }
 help = { key = "ext.io.github.licyk.llama-cpp.parameters.extraArgsHelp" }
 advanced = true
 
+[[launch.parameters]]
+name = "contextSize"
+kind = "number"
+label = { key = "ext.io.github.licyk.llama-cpp.parameters.contextSize" }
+help = { key = "ext.io.github.licyk.llama-cpp.parameters.contextSizeHelp" }
+min = 0
+step = 1
+
+[[launch.parameters]]
+name = "gpuLayers"
+kind = "number"
+label = { key = "ext.io.github.licyk.llama-cpp.parameters.gpuLayers" }
+help = { key = "ext.io.github.licyk.llama-cpp.parameters.gpuLayersHelp" }
+min = 0
+step = 1
+
+[[launch.parameters]]
+name = "extraArgs"
+kind = "text"
+label = { key = "ext.io.github.licyk.llama-cpp.parameters.extraArgs" }
+help = { key = "ext.io.github.licyk.llama-cpp.parameters.extraArgsHelp" }
+
 [management]
 # `update-check`: the application's update check (daily, and the card's
 # button) asks the backend (`provider.checkUpdate`).

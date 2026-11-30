@@ -22,7 +22,13 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 # What the package is: these files, and every file under these directories.
-FILES = ("hanafubuki-extension.toml", "LICENSE", "README.md", "scripts/install.py")
+FILES = (
+    "hanafubuki-extension.toml",
+    "LICENSE",
+    "README.md",
+    "requirements.txt",
+    "scripts/install.py",
+)
 DIRECTORIES = ("backend", "hanafubuki_llama", "images", "locales", "schemas", "types", "ui")
 SKIPPED_PARTS = ("__pycache__",)
 # The newest release's asset, as the manifest's `[update] url` names it.

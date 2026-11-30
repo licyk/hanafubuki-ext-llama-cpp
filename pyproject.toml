@@ -1,7 +1,7 @@
 # Development tooling only: the extension is not a Python distribution.
 [project]
 name = "hanafubuki-ext-llama-cpp"
-version = "0.2.0"
+version = "0.3.0"
 requires-python = ">=3.10"
 
 [tool.ruff]
@@ -15,11 +15,11 @@ ignore = ["RUF001"]
 
 # The development tools (tests, scripts/package.py) need 3.11's tomllib; what
 # ships stays 3.10-compatible, which ruff's target checks.
-# The SDK and sd-webui-all-in-one are found in sibling checkouts, as the tests
-# find them by default.
+# The backend SDK is installed from requirements.txt. The installer uses the
+# sibling launcher checkout in development.
 [tool.ty.environment]
 python-version = "3.11"
-extra-paths = ["tests", "scripts", "../Hanafubuki-dev/sdk/python", "../sd-webui-all-in-one"]
+extra-paths = ["tests", "scripts", "../sd-webui-all-in-one"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

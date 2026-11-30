@@ -178,7 +178,7 @@ def _resolve(args: argparse.Namespace, os_name: str, arch: str):
         else f"{api}/repos/{REPOSITORY}/releases/tags/{urllib.parse.quote(args.version)}"
     )
     try:
-        found = _fetch_json(url, "GITHUB_TOKEN")
+        found = _fetch_json(url)
     except (OSError, ValueError) as error:
         raise InstallError(
             f"cannot read llama.cpp's releases ({url}): {error}. "
@@ -258,7 +258,7 @@ def _hf_files(repo: str, directory: str, endpoints: list[str]) -> dict[str, dict
     for endpoint in endpoints:
         url = f"{endpoint}/api/models/{repo}/tree/main{suffix}"
         try:
-            entries = _fetch_json(url, "HF_TOKEN")
+            entries = _fetch_json(url)
         except (OSError, ValueError) as error:
             errors.append(f"{url}: {error}")
             continue
@@ -278,12 +278,11 @@ def _model_parts(path: str) -> list[str]:
     return [f"{match['prefix']}-{index:05d}-of-{count:05d}.gguf" for index in range(1, count + 1)]
 
 
-def _fetch_json(url: str, token_variable: str) -> Any:
+def _fetch_json(url: str) -> Any:
     headers = {"User-Agent": "hanafubuki-ext-llama-cpp", "Accept": "application/json"}
-    token = os.environ.get(token_variable)
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
+    if url.startswith(GITHUB_API + "/") and (token := os.environ.get("GITHUB_TOKEN")):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.load(response)
 
