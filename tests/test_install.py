@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 from support import PYTHON, ROOT, SD_WEBUI_ALL_IN_ONE, environment, known
 
-from hanafubuki_llama.record import RECORD, read_record
+from hanafubuki_llama.installation.record import RECORD, read_record
 from hanafubuki_llama.releases import host_platform
 
 OS_NAME, ARCH = host_platform()

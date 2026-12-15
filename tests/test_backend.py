@@ -12,7 +12,7 @@ import pytest
 from guest_host import ExtensionGuest
 from support import PYTHON, ROOT, environment
 
-from hanafubuki_llama.record import write_record
+from hanafubuki_llama.installation.record import write_record
 from hanafubuki_llama.releases import RELEASES_URL, host_platform
 
 TYPE = "io.github.licyk.llama-cpp:server"

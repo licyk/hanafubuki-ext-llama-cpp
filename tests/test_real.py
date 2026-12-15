@@ -15,9 +15,9 @@ import urllib.request
 import pytest
 from support import PYTHON, ROOT, SD_WEBUI_ALL_IN_ONE, environment
 
-from hanafubuki_llama.record import read_record
+from hanafubuki_llama.installation.record import read_record
 from hanafubuki_llama.releases import host_platform
-from hanafubuki_llama.spec import server_argv
+from hanafubuki_llama.server.spec import server_argv
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("LLAMA_CPP_REAL_TEST") != "1", reason="set LLAMA_CPP_REAL_TEST=1"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from hanafubuki_llama.spec import escape, server_argv, split_args, validate
+from hanafubuki_llama.server.spec import escape, server_argv, split_args, validate
 
 DEFAULTS = {"version": "latest", "variant": "cpu", "modelSource": "directory", "contextSize": 4096}
 

@@ -22,8 +22,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, Handler, Host, RpcError, run_guest
 
 from hanafubuki_llama import releases as rel
-from hanafubuki_llama.record import list_models, read_record
-from hanafubuki_llama.spec import escape, server_argv, validate
+from hanafubuki_llama.installation.record import read_record
+from hanafubuki_llama.models.directory import list_models
+from hanafubuki_llama.server.spec import escape, server_argv, validate
 
 TYPE = "io.github.licyk.llama-cpp:server"
 PANEL = "status"

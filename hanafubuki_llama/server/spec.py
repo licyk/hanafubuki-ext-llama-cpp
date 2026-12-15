@@ -11,7 +11,7 @@ import re
 import shlex
 from typing import Any
 
-from .releases import supported_variants
+from hanafubuki_llama.releases import supported_variants
 
 _VERSION = re.compile(r"^(latest|b\d+)$")
 _HF_REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
