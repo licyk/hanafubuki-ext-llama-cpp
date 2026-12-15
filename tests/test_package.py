@@ -136,7 +136,7 @@ def test_the_archive_holds_the_package_only(tmp_path):
         "backend/main.py",
         "requirements.txt",
         "scripts/install.py",
-        "hanafubuki_llama/releases.py",
+        "hanafubuki_llama/releases/catalog.py",
         "types/server.toml",
         "images/preview.png",
         "ui/status.json",

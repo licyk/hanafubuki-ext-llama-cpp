@@ -1,15 +1,4 @@
-"""llama.cpp's GitHub releases: which asset is which build, and which one to install.
-
-Every release of ``ggml-org/llama.cpp`` is marked a prerelease and its assets
-are uploaded one by one after the tag is published, so "latest" is the newest
-``bNNNN`` release that already holds the asset a platform and variant need,
-never ``/releases/latest``.
-
-A build's asset is ``llama-<tag>-bin-<os>[-<build>]-<arch>.<tar.gz|zip>``
-(``llama-b12287-bin-ubuntu-cuda-12.8-x64.tar.gz``); a CUDA build's runtime
-libraries are ``cudart-llama[-<tag>]-bin-<os>-cuda-<version>-<arch>.<ext>``,
-with the tag only on Linux.
-"""
+"""Desktop file names and the platform + build combinations they describe."""
 
 from __future__ import annotations
 
@@ -17,9 +6,6 @@ import platform
 import re
 from dataclasses import dataclass
 from typing import Any
-
-REPOSITORY = "ggml-org/llama.cpp"
-RELEASES_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=10"
 
 # The variants a user picks, in the order the form lists them.
 VARIANTS = ("cpu", "cuda-12", "cuda-13", "vulkan", "rocm", "sycl", "openvino", "metal")
@@ -35,7 +21,6 @@ SUPPORTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("macos", "x64"): ("cpu",),
 }
 
-_TAG = re.compile(r"^b(\d+)$")
 _ASSET = re.compile(
     r"^(?P<cudart>cudart-)?llama-(?:(?P<tag>b\d+)-)?bin-(?P<os>ubuntu|win|macos)"
     r"(?:-(?P<build>.+?))?-(?P<arch>x64|arm64)\.(?:tar\.gz|zip)$"
@@ -62,15 +47,6 @@ class AssetName:
             Them; none for a build this extension does not offer.
         """
         return _variants(self.os, self.arch, self.build)
-
-
-@dataclass(frozen=True)
-class Selection:
-    """The release and the assets an install downloads."""
-
-    tag: str
-    asset: dict[str, Any]
-    cudart: dict[str, Any] | None
 
 
 def host_platform() -> tuple[str, str]:
@@ -111,7 +87,9 @@ def parse_asset(name: str) -> AssetName | None:
     Returns:
         What it says, or ``None`` for an asset that is no build of a desktop platform.
     """
-    match = _ASSET.match(name)
+    if "/" in name or "\\" in name:
+        return None
+    match = _ASSET.fullmatch(name)
     if match is None:
         return None
     return AssetName(
@@ -121,42 +99,6 @@ def parse_asset(name: str) -> AssetName | None:
         arch=match["arch"],
         build=match["build"] or "",
     )
-
-
-def select(
-    releases: list[dict[str, Any]], os_name: str, arch: str, variant: str, version: str
-) -> Selection:
-    """Picks the release and the assets to install.
-
-    Args:
-        releases: The GitHub API's releases, in any order.
-        os_name: The platform's operating system.
-        arch: Its architecture.
-        variant: One of ``VARIANTS``.
-        version: ``latest`` or a release tag (``b12287``).
-
-    Returns:
-        The release, its build for the platform and variant, and for a CUDA
-        build on Linux or Windows its runtime libraries.
-
-    Raises:
-        LookupError: No release (or not the one named) holds that build.
-    """
-    candidates = sorted(
-        (release for release in releases if _usable(release)),
-        key=lambda release: int(release["tag_name"][1:]),
-        reverse=True,
-    )
-    if version != "latest":
-        candidates = [release for release in candidates if release["tag_name"] == version]
-        if not candidates:
-            raise LookupError(f"llama.cpp has no release {version}")
-    for release in candidates:
-        selection = _select_in(release, os_name, arch, variant)
-        if selection is not None:
-            return selection
-    where = "the newest releases" if version == "latest" else f"release {version}"
-    raise LookupError(f"{where} of llama.cpp hold no {variant} build for {os_name}-{arch}")
 
 
 def digest(asset: dict[str, Any]) -> str | None:
@@ -169,38 +111,8 @@ def digest(asset: dict[str, Any]) -> str | None:
         The hex digest, or ``None`` when GitHub gives none.
     """
     value = asset.get("digest")
-    if isinstance(value, str) and value.startswith("sha256:"):
+    if isinstance(value, str) and re.fullmatch("sha256:[a-fA-F0-9]{64}", value):
         return value.removeprefix("sha256:").lower()
-    return None
-
-
-def _usable(release: dict[str, Any]) -> bool:
-    tag = release.get("tag_name")
-    return not release.get("draft") and isinstance(tag, str) and _TAG.match(tag) is not None
-
-
-def _select_in(release: dict[str, Any], os_name: str, arch: str, variant: str) -> Selection | None:
-    tag = release["tag_name"]
-    builds: list[tuple[AssetName, dict[str, Any]]] = []
-    runtimes: list[tuple[AssetName, dict[str, Any]]] = []
-    for asset in release.get("assets") or []:
-        parsed = parse_asset(str(asset.get("name", "")))
-        if parsed is None or parsed.os != os_name or parsed.arch != arch:
-            continue
-        if parsed.cudart:
-            runtimes.append((parsed, asset))
-        elif parsed.tag == tag and variant in parsed.variants:
-            builds.append((parsed, asset))
-    if not builds:
-        return None
-    build, asset = builds[0]
-    if not variant.startswith("cuda-") or os_name == "macos":
-        return Selection(tag=tag, asset=asset, cudart=None)
-    # The runtime is the one built for the same CUDA version; a release still
-    # uploading may hold the build before it.
-    for runtime, runtime_asset in runtimes:
-        if runtime.build == build.build and runtime.tag in (None, tag):
-            return Selection(tag=tag, asset=asset, cudart=runtime_asset)
     return None
 
 
