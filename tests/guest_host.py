@@ -38,7 +38,7 @@ class ExtensionGuest(GuestHost):
     def provide(self, key: str, value: Any) -> None:
         assert key == "extension"
 
-    def invoke(self, key: str, method: str, args: Any) -> Any:
+    async def invoke_async(self, key: str, method: str, args: Any) -> Any:
         assert key == "hanafubuki.host"
         return self.answer(method, args)
 

@@ -1,1 +1,1 @@
-hanafubuki-extension==0.4.16
+hanafubuki-extension==0.4.51

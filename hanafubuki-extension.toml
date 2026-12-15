@@ -7,7 +7,7 @@ license = "GPL-3.0-only"
 description = { en = "Install, run and update llama.cpp's llama-server, with its chat page in Hanafubuki.", zh = "安装、运行和更新 llama.cpp 的 llama-server，并在 Hanafubuki 中打开其聊天页面。" }
 
 [engines]
-hanafubuki = ">=0.4.16, <0.5"
+hanafubuki = ">=0.4.51, <0.5"
 api = 2
 
 # Each release publishes `latest.json` beside its package (scripts/package.py).
@@ -19,6 +19,7 @@ url = "https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest/downloa
 [backend]
 python = "backend/main.py"
 requirements = "requirements.txt"
+sdWebuiAllInOne = true
 
 [permissions]
 instances = "own-types"        # instances.ofType: the status panel reads its instances' files
