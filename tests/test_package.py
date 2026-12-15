@@ -53,7 +53,7 @@ def test_the_manifest():
     data = manifest()
     assert data["id"] == "io.github.licyk.llama-cpp"
     assert re.match(r"^\d+\.\d+\.\d+$", data["version"])
-    assert data["engines"] == {"hanafubuki": ">=0.4.51, <0.5", "api": 2}
+    assert data["engines"] == {"hanafubuki": ">=0.4.53, <0.5", "api": 2}
     assert data["update"] == {"url": f"{RELEASES}/latest/download/latest.json"}
     assert data["backend"] == {
         "python": "backend/main.py",

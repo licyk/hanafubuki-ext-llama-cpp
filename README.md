@@ -2,7 +2,7 @@
 
 [中文](#中文) · [Download the extension](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest) · [llama.cpp builds](https://github.com/ggml-org/llama.cpp/releases)
 
-Manage local GGUF models and llama-server in Hanafubuki. Install the ZIP from **Settings → Extensions**, then choose **llama.cpp** on the home page. Requires Hanafubuki 0.4.51 or newer in the 0.4 series. The host prepares the Python dependencies and provides the server process, task progress, terminal and embedded chat page.
+Manage local GGUF models and llama-server in Hanafubuki. Install the ZIP from **Settings → Extensions**, then choose **llama.cpp** on the home page. Requires Hanafubuki 0.4.53 or newer in the 0.4 series. The host prepares the Python dependencies and provides the server process, task progress, terminal and embedded chat page.
 
 ## Install and maintain a server
 
@@ -26,7 +26,7 @@ The backend uses `instances = "own-types"` to read current paths and configurati
 
 ## 中文
 
-在 **设置 → 扩展** 安装 [Release 中的 ZIP](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest)，从首页创建 llama.cpp 实例。支持 0.4.51 及更高的 0.4 系列宿主。主程序、模型和扩展分开更新。
+在 **设置 → 扩展** 安装 [Release 中的 ZIP](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest)，从首页创建 llama.cpp 实例。支持 0.4.53 及更高的 0.4 系列宿主。主程序、模型和扩展分开更新。
 
 - **版本**和**构建**默认留空。宿主提供的 sd-webui-all-in-one 检测硬件，扩展按平台、架构和真实发布文件选择构建，无需安装 PyTorch。NVIDIA 优先选择驱动支持的 CUDA 主包和同一发布内的匹配运行库，其他设备可按条件选择 ROCm、SYCL、Metal 或 CPU。
 - **版本**页可刷新、加载更早版本或输入 `b13299` 这样的编号查找。上游的预发布标记不影响编号发布。固定发布号后暂停更新提醒，恢复跟踪后才跟随更高的适用编号。自动发布也可以搭配手选构建。
