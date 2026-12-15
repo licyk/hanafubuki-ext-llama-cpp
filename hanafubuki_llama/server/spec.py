@@ -19,8 +19,8 @@ _HF_REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
 _RESERVED = ("--host", "--port")
 
 DEFAULTS: dict[str, Any] = {
-    "version": "latest",
-    "variant": "cpu",
+    "version": "",
+    "variant": "",
     "modelSource": "directory",
 }
 
@@ -38,13 +38,13 @@ def validate(values: dict[str, Any], os_name: str, arch: str) -> dict[str, str]:
     """
     issues: dict[str, str] = {}
     version = _text(values, "version")
-    if not _VERSION.match(version):
-        issues["version"] = "use `latest` or a release tag such as `b12287`"
+    if version and not _VERSION.fullmatch(version):
+        issues["version"] = "Leave empty or choose a release tag such as b13299"
     variant = _text(values, "variant")
     available = supported_variants(os_name, arch)
     if not available:
         issues["variant"] = f"llama.cpp publishes no builds for {os_name}-{arch}"
-    elif variant not in available:
+    elif variant and variant not in available:
         issues["variant"] = (
             f"no {variant} build for {os_name}-{arch}; choose one of: {', '.join(available)}"
         )

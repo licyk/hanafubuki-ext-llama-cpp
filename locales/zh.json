@@ -9,9 +9,9 @@
   },
   "parameters": {
     "version": "版本",
-    "versionHelp": "`latest`，或发布标签，如 b12287。为 `latest` 时，更新会安装最新发布版本。",
+    "versionHelp": "留空时跟踪包含所需构建的最新发布。指定发布号后保持固定。",
     "variant": "构建",
-    "variantHelp": "适合你硬件的 llama.cpp 构建。只能安装此平台已发布的构建。",
+    "variantHelp": "默认按当前设备推荐。手选时必须有匹配的主程序和运行库。",
     "modelSource": "模型",
     "modelSourceHelp": "服务器模型的来源。",
     "hfRepo": "Hugging Face 仓库",
@@ -53,12 +53,20 @@
   },
   "status": {
     "title": "llama.cpp",
-    "install": "安装",
-    "models": "模型",
-    "name": "文件",
-    "size": "大小",
-    "modified": "修改时间",
-    "actions": "更新",
-    "check": "检查更新"
+    "install": "服务与模型",
+    "unknown": "未知",
+    "release": "已安装版本",
+    "build": "构建",
+    "models": "GGUF 文件",
+    "device": "设备",
+    "server": "服务",
+    "running": "运行中",
+    "stopped": "已停止",
+    "incomplete": "安装信息缺失或损坏",
+    "pin": "已固定发布号",
+    "source": "下载来源",
+    "missing": "当前平台缺少完整文件",
+    "offline": "正在使用上次的发布目录",
+    "noNewer": "当前已是最新适用发布，切换构建请使用版本管理。"
   }
 }

@@ -9,9 +9,9 @@
   },
   "parameters": {
     "version": "Version",
-    "versionHelp": "`latest`, or a release tag such as b12287. Update installs the newest release when this is `latest`.",
+    "versionHelp": "Leave empty to follow the latest complete release for this build. A selected number stays pinned.",
     "variant": "Build",
-    "variantHelp": "The llama.cpp build for your hardware. Only the builds published for this platform can be installed.",
+    "variantHelp": "Select using the detected hardware, or require an exact build and matching runtime.",
     "modelSource": "Model",
     "modelSourceHelp": "Where the server's model comes from.",
     "hfRepo": "Hugging Face repository",
@@ -53,12 +53,20 @@
   },
   "status": {
     "title": "llama.cpp",
-    "install": "Installation",
-    "models": "Models",
-    "name": "File",
-    "size": "Size",
-    "modified": "Modified",
-    "actions": "Updates",
-    "check": "Check for updates"
+    "install": "Server and models",
+    "unknown": "Unknown",
+    "release": "Installed version",
+    "build": "Build",
+    "models": "GGUF files",
+    "device": "Device",
+    "server": "Server",
+    "running": "Running",
+    "stopped": "Stopped",
+    "incomplete": "Installation is missing or has an invalid record",
+    "pin": "Release pinned",
+    "source": "Download source",
+    "missing": "No complete build for this platform",
+    "offline": "Using the last downloaded release list",
+    "noNewer": "No newer compatible release. Change builds in version management."
   }
 }

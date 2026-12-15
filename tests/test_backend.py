@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from guest_host import ExtensionGuest
-from support import PYTHON, ROOT, environment
+from support import PYTHON, ROOT, SD_WEBUI_ALL_IN_ONE, environment
 
 from hanafubuki_llama.installation.record import write_record
 from hanafubuki_llama.releases import RELEASES_URL, host_platform
@@ -29,7 +29,7 @@ class Host:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             cwd=ROOT,
-            env={**environment(), "HANAFUBUKI_EXTENSION_DATA": str(data_dir)},
+            env={**environment(SD_WEBUI_ALL_IN_ONE), "HANAFUBUKI_EXTENSION_DATA": str(data_dir)},
         )
         self.answers = answers
         self.calls: list[tuple[str, Any]] = []
@@ -68,16 +68,25 @@ def host(tmp_path, instance):
     data.mkdir()
 
     def fetch(params):
-        assert params["url"] == RELEASES_URL
+        url = params["url"]
         target = data / params["destination"]
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(FIXTURE, target)
+        if "/tags/" in url:
+            rows = json.loads(FIXTURE.read_text())
+            target.write_text(
+                json.dumps(next(row for row in rows if row["tag_name"] == url.split("/")[-1]))
+            )
+        else:
+            assert url.startswith(RELEASES_URL)
+            shutil.copyfile(FIXTURE, target)
         return {"path": str(target), "sha256": ""}
 
     host = Host(
         data,
         {
             "settings.get": {"values": {"githubMirror": "always"}},
+            "host.info": {"platform": "linux", "locale": "en"},
+            "instances.configuration": {"values": {}},
             "instances.ofType": {
                 "instances": [
                     {
@@ -137,28 +146,30 @@ def test_install_plan_runs_the_script_on_the_managed_python(host):
     )
     write, run = response["result"]["steps"]
     assert write["kind"] == "write-file"
-    assert write["path"] == "{component.models}/README.txt"
-    assert run["kind"] == "run"
-    assert run["cwd"] == "{component.models}"
-    assert run["command"] == [
+    assert write["path"] == "{component.core}/.staging/target.txt"
+    assert run["kind"] == "run" and run["cwd"] == "{component.core}"
+    command = run["command"]
+    assert command[:7] == [
         "{host.python}",
         "{extension.root}/scripts/install.py",
         "--core",
         "{component.core}",
         "--models",
         "{component.models}",
-        "--version",
-        "b12287",
-        "--variant",
-        "vulkan",
+        "--selection",
+    ]
+    plan = json.loads(command[7].replace("{{", "{").replace("}}", "}"))
+    assert plan["tag"] == "b12287" and plan["variant"] == "vulkan"
+    assert plan["asset"]["name"] == "llama-b12287-bin-ubuntu-vulkan-x64.tar.gz"
+    assert command[8:] == [
         "--github-mirror",
         "always",
         "--hf-mirror",
         "auto",
         "--hf-repo",
-        "ggml-org/gemma-3-1b-it-GGUF",
+        values["hfRepo"],
         "--hf-file",
-        "gemma-3-1b-it-Q4_K_M.gguf",
+        values["hfFile"],
         "--force",
     ]
 
@@ -211,56 +222,46 @@ def test_launch_values_override_install_values_next_start(host):
     assert host.call("provider.launchPlan", request)["error"]["code"] == -32602
 
 
-def test_the_status_panel_and_the_update_check(host, instance):
-    rows = host.call(
-        "ui.panel.query", {"panel": "status", "block": "install", "context": {"instanceId": "i1"}}
-    )["result"]["rows"]
-    assert rows == [{"label": "Installed version", "value": "Not installed"}]
+def frame(host, method, params=None):
+    frame = "builds" if method == "builds" else "releases"
+    return host.call(
+        "ui.frame.call",
+        {"frame": frame, "method": method, "context": {"instanceId": "i1"}, "params": params},
+    )["result"]
 
-    os_name, arch = host_platform()
-    write_record(
-        instance / "core",
-        {
-            "tag": "b12284",
-            "variant": "cpu",
-            "asset": "llama-b12284-bin.tar.gz",
-            "installedAt": "now",
-        },
-    )
-    notice = host.call(
-        "ui.panel.action",
-        {"panel": "status", "action": "check", "values": {}, "context": {"instanceId": "i1"}},
-    )["result"]["notice"]
-    if (os_name, arch) == ("linux", "x64"):
-        assert "b12289 is available" in notice
-        rows = host.call(
-            "ui.panel.query",
-            {"panel": "status", "block": "install", "context": {"instanceId": "i1"}},
-        )["result"]["rows"]
-        assert {"label": "Latest release", "value": "b12289"} in rows
-        assert {
-            "label": "Status",
-            "value": "b12289 is available: run Update in Maintenance",
-        } in rows
-        components = {
-            "core": {"path": str(instance / "core"), "external": False},
-            "models": {"path": str(instance / "models"), "external": False},
-        }
-        checked = host.call(
-            "provider.checkUpdate",
-            {"type": TYPE, "values": {}, "instance": {"id": "i1", "components": components}},
-        )
-        assert checked["result"] == {"current": "b12284", "latest": "b12289", "hasUpdate": True}
-    fetches = [call for call in host.calls if call[0] == "download.fetch"]
-    assert len(fetches) == 1
 
-    models = host.call(
-        "ui.panel.query", {"panel": "status", "block": "models", "context": {"instanceId": "i1"}}
-    )["result"]["rows"]
-    assert [(row["name"], row["size"]) for row in models] == [
-        ("a.gguf", "2.9 KiB"),
-        ("sub/b.gguf", "1 B"),
-    ]
+def test_catalogues_and_real_files_share_the_resolved_choices(host, instance):
+    def options(source, values):
+        return host.call(
+            "provider.installOptions", {"type": TYPE, "source": source, "values": values}
+        )["result"]["options"]
+
+    releases = options("releases", {"variant": "cpu"})
+    assert [v["value"] for v in releases] == ["b12289", "b12287", "b12284"]
+    builds = options("builds", {"version": "b12287"})
+    assert any(v["value"] == "cpu" and not v["disabled"] for v in builds)
+    assert sum(k == "download.fetch" for k, _ in host.calls) == 1
+    host.answers["instances.configuration"] = {"values": {"variant": "cpu"}}
+    current = frame(host, "status")
+    assert current["installed"] is None and current["models"] == 2
+    write_record(instance / "core", {"tag": "b12284", "variant": "cpu", "asset": "test.tar.gz"})
+    server = "llama-server.exe" if host_platform()[0] == "windows" else "llama-server"
+    (instance / "core" / server).touch()
+    assert frame(host, "status")["installed"]["tag"] == "b12284"
+    catalog = frame(host, "releases")
+    assert catalog["latest"]["tag"] == "b12289" and catalog["hasUpdate"]
+    assert catalog["rows"][0]["build"]["variant"] == "cpu"
+    assert frame(host, "builds")["recommendation"]
+    params = {"panel": "status", "block": "install", "context": {"instanceId": "i1"}}
+    overview = host.call("ui.panel.query", params)["result"]["rows"]
+    assert {"label": "Installed version", "value": "b12284"} in overview
+    host.answers["instances.configuration"] = {"values": {"version": "b12284", "variant": "cpu"}}
+    assert not frame(host, "releases")["hasUpdate"]
+    assert frame(host, "builds")["recommendation"]["tag"] == "b12284"
+    assert frame(host, "releases", {"tag": "b12287"})["rows"][0]["tag"] == "b12287"
+    (instance / "core" / ".hanafubuki-llama.json").write_text("{")
+    assert frame(host, "status")["installed"] is None
+    assert (instance / "core" / server).is_file()
 
 
 def test_an_instance_of_another_extension_is_refused(host):
@@ -272,10 +273,7 @@ def test_an_instance_of_another_extension_is_refused(host):
 
 def test_the_releases_cache_is_written_in_the_data_directory(host, tmp_path, instance):
     write_record(instance / "core", {"tag": "b12289", "variant": "cpu"})
-    host.call(
-        "ui.panel.action",
-        {"panel": "status", "action": "check", "values": {}, "context": {"instanceId": "i1"}},
-    )
+    frame(host, "releases")
     cached = json.loads((tmp_path / "data" / "cache" / "releases.json").read_text())
     assert cached[0]["tag_name"] == "b12289"
 
@@ -316,9 +314,9 @@ def test_an_instance_pinned_to_its_build_has_no_update(host, instance):
 
     if host_platform() == ("linux", "x64"):
         pinned = check({"version": "b12284", "variant": "cpu"})["result"]
-        assert pinned == {"current": "b12284", "latest": "b12284", "hasUpdate": False}
+        assert not pinned["hasUpdate"] and pinned["notes"] == "Release pinned"
         other = check({"version": "b12287", "variant": "cpu"})["result"]
-        assert other == {"current": "b12284", "latest": "b12287", "hasUpdate": True}
+        assert not other["hasUpdate"] and other["latest"] == "b12287"
 
 
 def test_the_update_check_of_an_instance_with_nothing_installed_fails(host, instance):
@@ -330,7 +328,7 @@ def test_the_update_check_of_an_instance_with_nothing_installed_fails(host, inst
         "provider.checkUpdate",
         {"type": TYPE, "values": {}, "instance": {"id": "i1", "components": components}},
     )
-    assert "not installed" in answer["error"]["message"]
+    assert "missing" in answer["error"]["message"]
 
 
 def test_the_panel_reads_the_components_the_host_lists(tmp_path, instance):
@@ -351,7 +349,14 @@ def test_the_panel_reads_the_components_the_host_lists(tmp_path, instance):
     }
     data = tmp_path / "data2"
     data.mkdir()
-    host = Host(data, {"settings.get": {"values": {}}, "instances.ofType": {"instances": [listed]}})
+    host = Host(
+        data,
+        {
+            "host.info": {"locale": "en"},
+            "instances.configuration": {"values": {}},
+            "instances.ofType": {"instances": [listed]},
+        },
+    )
     host.call(
         "initialize",
         {
@@ -360,8 +365,44 @@ def test_the_panel_reads_the_components_the_host_lists(tmp_path, instance):
             "dataDir": str(data),
         },
     )
-    models = host.call(
-        "ui.panel.query", {"panel": "status", "block": "models", "context": {"instanceId": "i1"}}
-    )["result"]["rows"]
-    assert [row["name"] for row in models] == ["c.gguf"]
+    assert frame(host, "status")["modelPath"] == str(mine)
+    assert frame(host, "status")["models"] == 1
     assert host.close() == 0
+
+
+def test_history_uses_its_page_and_stale_cache_survives_a_failed_refresh(host, tmp_path):
+    import os
+
+    frame(host, "releases", {"page": 2})
+    assert any(k == "download.fetch" and a["url"].endswith("&page=2") for k, a in host.calls)
+    frame(host, "releases")
+    cache = tmp_path / "data" / "cache" / "releases.json"
+    os.utime(cache, (0, 0))
+    del host.answers["download.fetch"]
+    assert frame(host, "releases")["stale"]
+    error = host.call(
+        "ui.frame.call",
+        {
+            "context": {"instanceId": "i1"},
+            "frame": "releases",
+            "method": "releases",
+            "params": {"refresh": True},
+        },
+    )
+    assert "GitHub" in error["error"]["message"]
+    assert cache.is_file()
+
+
+def test_an_exact_pin_cannot_turn_into_an_unrequested_update(host, instance):
+    values = {"version": "b12287", "variant": "cpu"}
+    write_record(instance / "core", {"tag": "b12287", "variant": "cpu"})
+    params = {
+        "type": TYPE,
+        "kind": "update",
+        "instance": {"id": "i1", "components": {"core": {"path": str(instance / "core")}}},
+        "values": values,
+    }
+    assert host.call("provider.installPlan", params)["error"]["code"] == -32003
+    params["values"]["version"] = "latest"
+    run = host.call("provider.installPlan", params)["result"]["steps"][-1]
+    assert "b12289" in str(run["command"]) and "--force" not in run["command"]

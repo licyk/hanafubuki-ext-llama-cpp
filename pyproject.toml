@@ -19,7 +19,7 @@ ignore = ["RUF001"]
 # sibling launcher checkout in development.
 [tool.ty.environment]
 python-version = "3.11"
-extra-paths = ["tests", "scripts", "../sd-webui-all-in-one"]
+extra-paths = ["backend","tests", "scripts", "../sd-webui-all-in-one"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

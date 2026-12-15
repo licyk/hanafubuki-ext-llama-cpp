@@ -89,10 +89,12 @@ def test_the_type():
     for signature in data["discovery"]:
         assert set(signature["values"]) <= names
         assert set(signature["components"]) == {"core", "models"}
-    variants = next(p for p in data["install"]["parameters"] if p["name"] == "variant")
-    from hanafubuki_llama.releases import VARIANTS
-
-    assert [option["value"] for option in variants["options"]] == list(VARIANTS)
+    fields = {p["name"]: p for p in data["install"]["parameters"]}
+    for key, source in [("version", "releases"), ("variant", "builds")]:
+        assert fields[key]["default"] == ""
+        assert fields[key]["optionsSource"] == source
+        assert [v["value"] for v in fields[key]["options"]] == [""]
+    assert data["management"]["modelComponent"] == "models"
 
 
 def test_the_preview_is_a_16_by_9_png():

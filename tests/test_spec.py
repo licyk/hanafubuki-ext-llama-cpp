@@ -6,7 +6,7 @@ import pytest
 
 from hanafubuki_llama.server.spec import escape, server_argv, split_args, validate
 
-DEFAULTS = {"version": "latest", "variant": "cpu", "modelSource": "directory", "contextSize": 4096}
+DEFAULTS = {"version": "", "variant": "", "modelSource": "directory", "contextSize": 4096}
 
 
 def test_the_defaults_are_good_on_every_platform():

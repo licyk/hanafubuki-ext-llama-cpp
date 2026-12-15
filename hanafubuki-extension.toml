@@ -30,5 +30,5 @@ instanceTypes = "types/*.toml"
 settings = "schemas/settings.json"
 locales = "locales/{locale}.json"
 ui = [
-  { slot = "management.sections", kind = "schema", source = "ui/status.json" },
+  { slot = "management.overview", kind = "schema", source = "ui/status.json", types = ["server"], requiresBackend = "placeholder" },
 ]
