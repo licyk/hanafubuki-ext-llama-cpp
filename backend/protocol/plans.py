@@ -7,7 +7,7 @@ from typing import Any
 
 from hanafubuki_extension import REQUEST_FAILED, RpcError
 
-from hanafubuki_llama.installation.record import read_record
+from hanafubuki_llama.installation.record import read_record, server_path
 from hanafubuki_llama.releases.catalog import TAG
 from hanafubuki_llama.server.spec import escape
 
@@ -20,11 +20,13 @@ def newer(latest: str, installed: str) -> bool:
 
 
 def check(ctx: Context, values: dict[str, Any], instance: dict[str, Any]) -> dict[str, Any]:
-    record = read_record(component(instance, "core")) or {}
+    core = component(instance, "core")
+    record = read_record(core) or {}
     current = str(record.get("tag") or "")
     labels = ctx.labels["status"]
     if not TAG.fullmatch(current):
-        raise RpcError(REQUEST_FAILED, labels["incomplete"])
+        reason = "untrackedHelp" if server_path(core, ctx.system).is_file() else "incomplete"
+        raise RpcError(REQUEST_FAILED, labels[reason])
     if fixed := pin(values):
         return {"current": current, "latest": fixed, "hasUpdate": False, "notes": labels["pin"]}
     selected, page = target(ctx, values)

@@ -62,6 +62,8 @@
     "server": "服务",
     "running": "运行中",
     "stopped": "已停止",
+    "untracked": "版本未记录",
+    "untrackedHelp": "已检测到 llama-server，但没有可用的版本记录。手动选择版本会替换服务程序并启用更新检查。",
     "incomplete": "安装信息缺失或损坏",
     "pin": "已固定发布号",
     "source": "下载来源",

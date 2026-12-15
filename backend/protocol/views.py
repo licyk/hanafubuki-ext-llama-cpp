@@ -7,7 +7,7 @@ from typing import Any
 
 from hanafubuki_extension import INVALID_PARAMS, RpcError
 
-from hanafubuki_llama.installation.record import read_record
+from hanafubuki_llama.installation.record import read_record, server_path
 from hanafubuki_llama.models.directory import list_models
 from hanafubuki_llama.releases import supported_variants
 from hanafubuki_llama.releases.catalog import TAG
@@ -46,12 +46,12 @@ def status(ctx: Context, instance: dict[str, Any]) -> dict[str, Any]:
     core = component(instance, "core")
     models = component(instance, "models")
     record = read_record(core) or {}
-    server = core / ("llama-server.exe" if ctx.system == "windows" else "llama-server")
-    actual = record if TAG.fullmatch(str(record.get("tag", ""))) and server.is_file() else None
+    present = server_path(core, ctx.system).is_file()
+    actual = record if TAG.fullmatch(str(record.get("tag", ""))) and present else None
     values = ctx.values(instance["id"])
     return {
         "installed": actual,
-        "serverPresent": server.is_file(),
+        "serverPresent": present,
         "running": instance.get("running", False),
         "version": pin(values),
         "variant": values.get("variant") or "",
@@ -69,7 +69,11 @@ def overview(ctx: Context, instance: dict[str, Any]) -> dict[str, Any]:
     text = ctx.labels["status"]
     return {
         "rows": [
-            {"label": text["release"], "value": record.get("tag") or text["incomplete"]},
+            {
+                "label": text["release"],
+                "value": record.get("tag")
+                or text["untracked" if data["serverPresent"] else "incomplete"],
+            },
             {"label": text["build"], "value": record.get("variant") or text["unknown"]},
             {
                 "label": text["device"],

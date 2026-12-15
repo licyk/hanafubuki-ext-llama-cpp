@@ -62,6 +62,8 @@
     "server": "Server",
     "running": "Running",
     "stopped": "Stopped",
+    "untracked": "Version not recorded",
+    "untrackedHelp": "Found llama-server without a version record. Choosing a release replaces the server files and enables update checks.",
     "incomplete": "Installation is missing or has an invalid record",
     "pin": "Release pinned",
     "source": "Download source",

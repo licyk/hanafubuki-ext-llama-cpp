@@ -262,6 +262,9 @@ def test_catalogues_and_real_files_share_the_resolved_choices(host, instance):
     (instance / "core" / ".hanafubuki-llama.json").write_text("{")
     assert frame(host, "status")["installed"] is None
     assert (instance / "core" / server).is_file()
+    assert frame(host, "status")["serverPresent"]
+    overview = host.call("ui.panel.query", params)["result"]["rows"]
+    assert {"label": "Installed version", "value": "Version not recorded"} in overview
 
 
 def test_an_instance_of_another_extension_is_refused(host):

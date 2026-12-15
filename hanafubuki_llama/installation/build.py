@@ -13,7 +13,7 @@ from sd_webui_all_in_one.archive_manager import extract_archive
 
 from hanafubuki_llama.releases import Selection, digest, host_platform
 
-from .record import RECORD, STAGING, read_record, write_record
+from .record import RECORD, STAGING, read_record, server_path, write_record
 from .transfer import InstallError, download_asset, say
 
 
@@ -28,7 +28,7 @@ def install_build(args: argparse.Namespace, core: Path, selection: Selection) ->
         InstallError: The release, a download or the archive failed.
     """
     os_name, arch = host_platform()
-    server = core / ("llama-server.exe" if os_name == "windows" else "llama-server")
+    server = server_path(core, os_name)
     record = read_record(core) or {}
     if (
         not args.force

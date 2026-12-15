@@ -86,8 +86,12 @@ frame.ready();
         />
         <InfoBar
           v-if="!page.status.installed"
-          severity="warning"
-          :message="page.info('incomplete')"
+          :severity="page.status.serverPresent ? 'info' : 'warning'"
+          :message="
+            page.info(
+              page.status.serverPresent ? 'untrackedHelp' : 'incomplete',
+            )
+          "
         />
         <InfoBar
           v-if="page.status.running"

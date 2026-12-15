@@ -11,6 +11,10 @@ RECORD = ".hanafubuki-llama.json"
 STAGING = ".staging"
 
 
+def server_path(core: Path, system: str) -> Path:
+    return core / ("llama-server.exe" if system == "windows" else "llama-server")
+
+
 def read_record(core: Path) -> dict[str, Any] | None:
     """The installed build, as the install script recorded it.
 
