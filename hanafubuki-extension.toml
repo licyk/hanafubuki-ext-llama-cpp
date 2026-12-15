@@ -1,7 +1,7 @@
 schema = 1
 id = "io.github.licyk.llama-cpp"
 name = "llama.cpp"
-version = "0.3.0"
+version = "0.4.0"
 publisher = "licyk"
 license = "GPL-3.0-only"
 description = { en = "Install, run and update llama.cpp's llama-server, with its chat page in Hanafubuki.", zh = "安装、运行和更新 llama.cpp 的 llama-server，并在 Hanafubuki 中打开其聊天页面。" }
