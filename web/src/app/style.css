@@ -1,0 +1,37 @@
+body {
+  margin: 0;
+}
+main,
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.compact .actions {
+  align-items: stretch;
+  flex-direction: column;
+}
+.compact .actions .btn {
+  width: 100%;
+}
+.caption {
+  font: var(--type-caption);
+  color: var(--text-secondary);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fact {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.search {
+  flex: 1 1 auto;
+  min-width: 0;
+}

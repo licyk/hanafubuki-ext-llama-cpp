@@ -29,6 +29,37 @@ network = ["api.github.com"]   # download.fetch: the release listing, through th
 instanceTypes = "types/*.toml"
 settings = "schemas/settings.json"
 locales = "locales/{locale}.json"
-ui = [
-  { slot = "management.overview", kind = "schema", source = "ui/status.json", types = ["server"], requiresBackend = "placeholder" },
-]
+
+[[contributes.ui]]
+slot = "management.overview"
+kind = "schema"
+source = "ui/status.json"
+types = ["server"]
+requiresBackend = "placeholder"
+
+[[contributes.ui]]
+slot = "management.sections"
+kind = "frame"
+id = "releases"
+entry = "ui/releases/index.html"
+title = { en = "Versions", zh = "版本" }
+icon = { lucide = "history" }
+types = ["server"]
+group = "basics"
+order = 30
+updates = "kernel"
+requiresBackend = "placeholder"
+management = { buttons = [{ id = "refresh", label = { en = "Refresh", zh = "刷新" } }] }
+
+[[contributes.ui]]
+slot = "management.sections"
+kind = "frame"
+id = "builds"
+entry = "ui/builds/index.html"
+title = { en = "Hardware and builds", zh = "硬件与构建" }
+icon = { lucide = "cpu" }
+types = ["server"]
+group = "runtime"
+order = 30
+requiresBackend = "placeholder"
+management = { buttons = [{ id = "refresh", label = { en = "Refresh", zh = "刷新" } }] }

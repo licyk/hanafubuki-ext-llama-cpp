@@ -65,7 +65,7 @@ def test_the_manifest():
     for path in (data["backend"]["python"], contributes["settings"]):
         assert (ROOT / path).is_file()
     for entry in contributes["ui"]:
-        assert (ROOT / entry["source"]).is_file()
+        assert (ROOT / (entry.get("entry") or entry["source"])).is_file()
     for locale in ("en", "zh"):
         assert (ROOT / contributes["locales"].replace("{locale}", locale)).is_file()
     assert list(ROOT.glob(contributes["instanceTypes"])) == [ROOT / "types" / "server.toml"]
@@ -142,6 +142,10 @@ def test_the_archive_holds_the_package_only(tmp_path):
         "types/server.toml",
         "images/preview.png",
         "ui/status.json",
+        "ui/releases/index.js",
+        "ui/builds/index.js",
+        "backend/protocol/backend.py",
+        "hanafubuki_llama/builds/choice.py",
         "locales/zh.json",
     ):
         assert required in names
