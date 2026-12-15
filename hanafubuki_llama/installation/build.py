@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -52,6 +54,7 @@ def install_build(args: argparse.Namespace, core: Path, selection: Selection) ->
         for entry in _single_top(_unpack(runtime, staging / "runtime")).iterdir():
             _remove(build / entry.name)
             entry.rename(build / entry.name)
+    _verify(build / server.name, selection.tag)
     receipt = {
         "tag": selection.tag,
         "variant": selection.variant,
@@ -68,6 +71,24 @@ def install_build(args: argparse.Namespace, core: Path, selection: Selection) ->
     _swap(core, build, staging / "previous", receipt)
     shutil.rmtree(staging, ignore_errors=True)
     say(f"Installed llama.cpp {selection.tag} into {core}")
+
+
+def _verify(program: Path, tag: str) -> None:
+    try:
+        if os.name != "nt" and not os.access(program, os.X_OK):
+            program.chmod(program.stat().st_mode | 0o100)
+        result = subprocess.run(
+            [str(program.resolve()), "--version"],
+            cwd=program.parent,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise InstallError(f"Cannot run {program.name}: {error}") from error
+    version = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+    if result.returncode or tag[1:] not in version:
+        raise InstallError(f"Cannot verify {program.name} {tag}: {version.strip()[-500:]}")
 
 
 def _clear_staging(staging: Path) -> None:

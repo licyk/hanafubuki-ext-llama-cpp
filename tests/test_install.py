@@ -217,6 +217,25 @@ def test_latest_replaces_the_previous_build(site, tmp_path):
     assert known(read_record(core))["tag"] == "b101"
 
 
+def test_a_bad_binary_version_keeps_the_previous_build(site, tmp_path):
+    publish_two(site)
+    assert_ok(install(site, tmp_path, "--version", "b100"))
+    site.publish(
+        site.release(
+            "b102",
+            {
+                f"llama-b102-bin-{PLATFORM}-{ARCH}.zip": zip_build(
+                    None, {PROGRAM: server_program("b101")}
+                )
+            },
+        )
+    )
+    failed = install(site, tmp_path)
+    assert failed.returncode == 1
+    assert "Cannot verify" in failed.stderr
+    assert known(read_record(tmp_path / "core"))["tag"] == "b100"
+
+
 def test_an_installed_build_is_not_downloaded_again(site, tmp_path):
     publish_two(site)
     assert_ok(install(site, tmp_path))
