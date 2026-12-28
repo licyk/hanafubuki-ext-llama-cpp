@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import {
-  BaseInput,
   InfoBar,
   RefreshButton,
   SectionShell,
@@ -11,14 +10,11 @@ import {
 import type { Page } from "../../shared/manager";
 import Icon from "../../shared/Icon.vue";
 const props = defineProps<{ page: Page }>();
-const query = ref("");
-const search = computed(() => query.value.trim().toLowerCase());
 const status = computed(() => props.page.status);
 const latest = computed(() => props.page.releases?.latest);
 const contentReady = computed(() => !!(props.page.status && props.page.releases));
 const entries = computed(() =>
   (props.page.releases?.rows ?? [])
-    .filter((item) => item.tag.includes(search.value))
     .map((item) => ({
       id: item.tag,
       isCurrent: item.tag === props.page.status?.installed?.tag,
@@ -31,11 +27,6 @@ const entries = computed(() =>
       switchTitle: props.page.t("switchTo", item.tag),
       disabledReason: item.build ? undefined : props.page.t("missing"),
     })),
-);
-const lookup = computed(
-  () =>
-    /^b[0-9]+$/.test(search.value) &&
-    !entries.value.some((item) => item.id === search.value),
 );
 const updateHint = computed(() =>
   props.page.releases?.hasUpdate
@@ -150,36 +141,13 @@ const canUpdate = computed(
       />
       <section class="version-history-section">
         <h4>{{ page.t("versions") }}</h4>
-        <div
-          class="actions"
-          role="search"
-          @keydown.enter.prevent="lookup && page.history(search)"
-        >
-          <BaseInput
-            class="search"
-            type="search"
-            :model-value="query"
-            :placeholder="page.t('filter')"
-            :aria-label="page.t('filter')"
-            @update:model-value="(value) => (query = String(value ?? ''))"
-          />
-          <button
-            v-if="lookup"
-            type="button"
-            class="btn"
-            :disabled="page.loading || page.busy || !!page.error"
-            @click="page.history(search)"
-          >
-            {{ page.t("lookup") }}
-          </button>
-        </div>
         <VersionEntryList
           :entries="entries"
-          :source-key="'releases-' + search"
+          source-key="releases"
           :switchable="!status?.running"
           :busy="page.busy || page.submitted || page.loading || !!page.error"
           fill
-          :empty-text="search ? page.t('empty') : page.t('noVersions')"
+          :empty-text="page.t('noVersions')"
           @activate="(id) => page.change(id)"
         />
         <button

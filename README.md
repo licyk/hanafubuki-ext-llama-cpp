@@ -18,7 +18,7 @@ Leave both **Version** and **Build** on Automatic for the first install. The ext
 The numbered `b…` releases can be marked as previews upstream. The catalogue checks the actual files, including matching CUDA runtime archives from the same release. It skips drafts and incomplete uploads. For NVIDIA it checks driver support and compute capability. AMD with HIP, Intel and Apple Silicon can use ROCm, SYCL and Metal when matching packages exist. You can also select other published builds manually.
 
 - **Import** accepts an existing server without a version record. The extension leaves its build unknown and does not launch it to guess. Selecting a version replaces the server files and records the build for subsequent checks.
-- **Overview** shows the installed build, device, GGUF count and service state. **Versions** lists releases, including older pages and direct lookup by number. Pinning a release pauses automatic updates. Restore tracking to follow the newest compatible release. Stop the server before switching.
+- **Overview** shows the installed build, device, GGUF count and service state. **Versions** lists releases, including older pages. Pinning a release pauses automatic updates. Restore tracking to follow the newest compatible release. Stop the server before switching.
 - **Hardware and builds** explains the recommendation, shows the installed files, and lets you change or unpin a build. An existing CPU choice is preserved. Review the host confirmation before a reinstall. An update is offered only for a higher release number.
 - **Models** browses the model component, which can point to an existing external directory. Choose directory routing, a local GGUF file, or a Hugging Face repo and filename. For a sharded model, specify its first shard. The installer reuses complete files. The server program lives separately in `core`.
 - **Launch** can override context size, GPU layers and extra arguments on the next start. Hanafubuki assigns the address and port and waits for `/health`. The instance terminal adds the build to `PATH` and points `LLAMA_CACHE` to the model directory.
@@ -31,7 +31,7 @@ The backend uses `instances = "own-types"` to read current paths and configurati
 
 - **版本**和**构建**默认留空。宿主提供的 sd-webui-all-in-one 检测硬件，扩展按平台、架构和真实发布文件选择构建，无需安装 PyTorch。NVIDIA 优先选择驱动支持的 CUDA 主包和同一发布内的匹配运行库，其他设备可按条件选择 ROCm、SYCL、Metal 或 CPU。
 - **导入**已有的 llama-server 时，如果缺少可用的安装记录，版本会显示为未记录。扩展不会为了识别版本运行该程序。手动选择版本会替换程序文件并生成之后检查更新所需的记录。
-- **版本**页可刷新、加载更早版本或输入 `b13299` 这样的编号查找。上游的预发布标记不影响编号发布。固定发布号后暂停更新提醒，恢复跟踪后才跟随更高的适用编号。自动发布也可以搭配手选构建。
+- **版本**页可刷新、加载更早版本。上游的预发布标记不影响编号发布。固定发布号后暂停更新提醒，恢复跟踪后才跟随更高的适用编号。自动发布也可以搭配手选构建。
 - **硬件与构建**页显示检测依据、实际文件、推荐构建和配套运行库。原有 CPU 选择会保留，点击“恢复自动选型”即可重新判断。手选组合缺少文件时请换一个组合。先停服，再通过宿主确认切换。
 - **模型**页可浏览独立模型目录，支持使用外部文件夹。可用目录路由、本地 GGUF 文件，或填写 Hugging Face 仓库及文件名，分片模型填第一片。构建切换保留模型。**启动**页可覆盖上下文、GPU 层数和其他参数，启动后可在内嵌页面对话。
 - 扩展设置可调整 GitHub 和 Hugging Face 镜像策略。目录缓存十分钟，离线时可查看已有信息。若安装记录损坏，请保留模型目录，并在维护页重新安装主程序。
