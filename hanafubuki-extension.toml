@@ -49,7 +49,7 @@ group = "basics"
 order = 30
 updates = "kernel"
 requiresBackend = "placeholder"
-management = { buttons = [{ id = "refresh", label = { en = "Refresh", zh = "刷新" } }] }
+management = { header = "hidden" }
 
 [[contributes.ui]]
 slot = "management.sections"

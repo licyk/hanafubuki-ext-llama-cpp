@@ -1,12 +1,22 @@
 body {
   margin: 0;
 }
+html[data-page="releases"],
+html[data-page="releases"] body,
+html[data-page="releases"] #app {
+  height: 100%;
+}
 main,
 .stack {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-inline-size: 0;
+}
+main.fill {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
 }
 .actions {
   display: flex;

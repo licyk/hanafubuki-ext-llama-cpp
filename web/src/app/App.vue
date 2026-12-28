@@ -46,8 +46,13 @@ onScopeDispose(() => {
 frame.ready();
 </script>
 <template>
-  <main :class="{ compact: page.compact }" :aria-busy="page.loading">
+  <main
+    :class="{ compact: page.compact, fill: page.id === 'releases' }"
+    :aria-busy="page.loading"
+  >
+    <Releases v-if="page.id === 'releases'" :page="page" />
     <AsyncRegion
+      v-else
       :state="page.status ? 'ready' : page.error ? 'error' : 'loading'"
       :loading-text="page.t('loading')"
     >
@@ -103,12 +108,7 @@ frame.ready();
           severity="warning"
           :message="page.info('offline')"
         />
-        <Releases
-          v-if="page.id === 'releases'"
-          :page="page"
-          :status="page.status"
-        />
-        <Builds v-else :page="page" :status="page.status" />
+        <Builds :page="page" :status="page.status" />
       </div>
     </AsyncRegion>
   </main>
