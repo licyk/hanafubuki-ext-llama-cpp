@@ -1,7 +1,11 @@
 import { test, expect } from "bun:test";
 import { manager } from "../src/shared/manager";
 
-function setup(id: "releases" | "builds", pin = "", running = false) {
+function setup(
+  id: "releases" | "builds" | "models",
+  pin = "",
+  running = false,
+) {
   const changes: unknown[] = [];
   const requests: unknown[] = [];
   const status = {
@@ -15,6 +19,8 @@ function setup(id: "releases" | "builds", pin = "", running = false) {
   const client = {
     async call<T>(name: string, params?: any): Promise<T> {
       requests.push([name, params]);
+      if (name === "models")
+        return { running, selected: "a.gguf", rows: [] } as T;
       if (name === "status") return status as T;
       if (name === "builds")
         return {
@@ -122,4 +128,20 @@ test("a disconnected frame cannot submit stale data, and a cancelled request can
   client.updateInstance = submit;
   await page.change("b9999");
   expect(changes).toEqual([[{ version: "b9999" }, "reinstall"]]);
+});
+
+test("models use maintenance calls and warn when removing the startup file", async () => {
+  const { page, requests } = setup("models");
+  await page.refresh();
+  await page.manageModel({ path: "a.gguf" });
+  expect(page.modelWarning).toBe(true);
+  expect(requests).toContainEqual(["delete-model", { path: "a.gguf" }]);
+  await page.refresh();
+  const values = { hfRepo: "owner/name", hfFile: "folder/x.gguf" };
+  await page.manageModel(values);
+  expect(requests).toContainEqual(["download-model", values]);
+  const active = setup("models", "", true);
+  await active.page.refresh();
+  await active.page.manageModel({ path: "a.gguf" });
+  expect(active.requests).toHaveLength(1);
 });

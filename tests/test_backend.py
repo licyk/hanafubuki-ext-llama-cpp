@@ -85,7 +85,7 @@ def host(tmp_path, instance):
         data,
         {
             "settings.get": {"values": {"githubMirror": "always"}},
-            "host.info": {"platform": "linux", "locale": "en"},
+            "host.info": {"platform": host_platform()[0], "locale": "en"},
             "instances.configuration": {"values": {}},
             "instances.ofType": {
                 "instances": [
@@ -133,9 +133,16 @@ def test_validate_spec(host):
 
 
 def test_install_plan_runs_the_script_on_the_managed_python(host):
+    system, arch = host_platform()
+    if system == "macos":
+        variant = "metal" if arch == "arm64" else "cpu"
+        asset = f"macos-{arch}.tar.gz"
+    else:
+        variant = "vulkan"
+        asset = f"win-vulkan-{arch}.zip" if system == "windows" else f"ubuntu-vulkan-{arch}.tar.gz"
     values = {
         "version": "b12287",
-        "variant": "vulkan",
+        "variant": variant,
         "modelSource": "huggingface",
         "hfRepo": "ggml-org/gemma-3-1b-it-GGUF",
         "hfFile": "gemma-3-1b-it-Q4_K_M.gguf",
@@ -159,8 +166,8 @@ def test_install_plan_runs_the_script_on_the_managed_python(host):
         "--selection",
     ]
     plan = json.loads(command[7].replace("{{", "{").replace("}}", "}"))
-    assert plan["tag"] == "b12287" and plan["variant"] == "vulkan"
-    assert plan["asset"]["name"] == "llama-b12287-bin-ubuntu-vulkan-x64.tar.gz"
+    assert plan["tag"] == "b12287" and plan["variant"] == variant
+    assert plan["asset"]["name"] == f"llama-b12287-bin-{asset}"
     assert command[8:] == [
         "--github-mirror",
         "always",
@@ -409,3 +416,73 @@ def test_an_exact_pin_cannot_turn_into_an_unrequested_update(host, instance):
     params["values"]["version"] = "latest"
     run = host.call("provider.installPlan", params)["result"]["steps"][-1]
     assert "b12289" in str(run["command"]) and "--force" not in run["command"]
+
+
+def operation(host, op, **values):
+    return host.call(
+        "provider.manage." + op, {"type": TYPE, "instance": {"id": "i1"}, "values": values}
+    )
+
+
+@pytest.mark.parametrize("source", ["file", "huggingface", "directory"])
+def test_model_management(host, instance, source):
+    host.answers["instances.configuration"] = {
+        "values": {
+            "modelSource": source,
+            "model": str(instance / "models/a.gguf"),
+            "hfFile": "folder/a.gguf",
+        }
+    }
+    data = host.call(
+        "ui.frame.call", {"frame": "models", "method": "models", "context": {"instanceId": "i1"}}
+    )["result"]
+    assert data["selected"] == ("a.gguf" if source != "directory" else None)
+    assert [(row["name"], row["size"]) for row in data["rows"]] == [
+        ("a.gguf", 3000),
+        ("sub/b.gguf", 1),
+    ]
+    assert data["rows"][0]["modified"] > 0
+    params = {"hfRepo": "owner/name", "hfFile": "dir/{test}.gguf"}
+    step = operation(host, "download-model", **params)["result"]["steps"][0]
+    assert step["command"][0] == "{host.python}"
+    assert "--hf-file=dir/{{test}}.gguf" in step["command"]
+    assert "--only-model" in step["command"]
+    assert "error" in operation(host, "download-model", hfRepo="owner/name", hfFile="../evil.gguf")
+    assert "error" in operation(host, "download-model", hfRepo="owner/name", hfFile="C:evil.gguf")
+    delete = operation(host, "delete-model", path="sub/b.gguf")["result"]["steps"][0]
+    assert delete["command"][-1] == "--delete-model=sub/b.gguf"
+    assert (instance / "models/sub/b.gguf").exists()
+    host.answers["instances.ofType"]["instances"][0]["running"] = True
+    assert "error" in operation(host, "delete-model", path="a.gguf")
+    assert "error" in operation(host, "download-model", **params)
+
+
+def test_refuse_unsafe_model_paths(host, instance):
+    import os
+
+    outside = instance / "other.gguf"
+    outside.write_bytes(b"keep")
+    (instance / "models/directory.gguf").mkdir()
+    for path in [
+        "../other.gguf",
+        "sub/../a.gguf",
+        r"..\other.gguf",
+        str(outside),
+        "README.txt",
+        "directory.gguf",
+    ]:
+        assert "error" in operation(host, "delete-model", path=path)
+    linked = instance / "models" / "linked"
+    external = instance / "external"
+    external.mkdir()
+    original = external / "keep.gguf"
+    original.write_bytes(b"keep")
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(external), str(linked))
+    else:
+        linked.symlink_to(external, target_is_directory=True)
+    assert "error" in operation(host, "delete-model", path="linked/keep.gguf")
+    assert original.read_bytes() == b"keep"
+    assert outside.read_bytes() == b"keep"

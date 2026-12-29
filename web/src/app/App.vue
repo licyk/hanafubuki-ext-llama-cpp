@@ -5,6 +5,7 @@ import { AsyncRegion, InfoBar } from "@hanafubuki/extension-sdk/ui";
 import { currentPage } from "./pages";
 import { manager } from "../shared/manager";
 import Releases from "../features/releases/Releases.vue";
+import Models from "../features/models/Models.vue";
 import Builds from "../features/builds/Builds.vue";
 
 const page = manager(currentPage(), frame);
@@ -47,10 +48,11 @@ frame.ready();
 </script>
 <template>
   <main
-    :class="{ compact: page.compact, fill: page.id === 'releases' }"
+    :class="{ compact: page.compact, fill: page.id !== 'builds' }"
     :aria-busy="page.loading"
   >
     <Releases v-if="page.id === 'releases'" :page="page" />
+    <Models v-else-if="page.id === 'models'" :page="page" />
     <AsyncRegion
       v-else
       :state="page.status ? 'ready' : page.error ? 'error' : 'loading'"

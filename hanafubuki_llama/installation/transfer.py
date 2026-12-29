@@ -27,7 +27,7 @@ def download(candidates: list[str], directory: Path, name: str, sha256: str | No
     if target.is_file():
         # A finished file (a partial one is the downloader's `.tmp`) is kept
         # only when it is the one asked for.
-        if sha256 and _sha256(target) == sha256:
+        if sha256 and sha256_file(target) == sha256:
             return target
         target.unlink()
     # Never let the library install `requests` into the shared managed Python.
@@ -52,7 +52,7 @@ def download(candidates: list[str], directory: Path, name: str, sha256: str | No
             errors.append(f"{url}: {error}")
             continue
         # The urllib downloader checks no digest: check every download here.
-        if sha256 and _sha256(path) != sha256:
+        if sha256 and sha256_file(path) != sha256:
             path.unlink(missing_ok=True)
             errors.append(f"{url}: the SHA-256 does not match {sha256}")
             continue
@@ -68,7 +68,7 @@ def _github_candidates(url: str, mode: str) -> list[str]:
     return [*mirrors, url] if mode == "always" else [url, *mirrors]
 
 
-def _sha256(path: Path) -> str:
+def sha256_file(path: Path) -> str:
     hasher = hashlib.sha256()
     with path.open("rb") as file:
         for chunk in iter(lambda: file.read(1 << 20), b""):

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from hanafubuki_llama.installation.build import install_build  # noqa: E402
 from hanafubuki_llama.installation.transfer import InstallError  # noqa: E402
+from hanafubuki_llama.models.directory import model_path  # noqa: E402
 from hanafubuki_llama.models.huggingface import download_model  # noqa: E402
 from hanafubuki_llama.releases import Selection, host_platform  # noqa: E402
 from hanafubuki_llama.releases.standalone import GITHUB_API, resolve  # noqa: E402
@@ -29,9 +30,15 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse(argv)
     core = Path(args.core)
     models = Path(args.models)
-    core.mkdir(parents=True, exist_ok=True)
-    models.mkdir(parents=True, exist_ok=True)
     try:
+        if args.delete_model is not None:
+            model_path(models, args.delete_model).unlink()
+            return 0
+        models.mkdir(parents=True, exist_ok=True)
+        if args.only_model:
+            download_model(args, models, adding=True)
+            return 0
+        core.mkdir(parents=True, exist_ok=True)
         selection = (
             Selection(**json.loads(args.selection))
             if args.selection
@@ -40,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         install_build(args, core, selection)
         if args.hf_repo:
             download_model(args, models)
-    except InstallError as error:
+    except (InstallError, OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr, flush=True)
         return 1
     return 0
@@ -62,7 +69,12 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--hf-file", help="the .gguf file's path in the repository")
     parser.add_argument("--hf-mirror", choices=("auto", "always", "off"), default="auto")
     parser.add_argument("--hf-endpoint", help="one Hugging Face endpoint instead of the mirrors")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--only-model", action="store_true")
+    mode.add_argument("--delete-model")
     args = parser.parse_args(argv)
+    if args.only_model and not args.hf_repo:
+        parser.error("--only-model needs --hf-repo")
     if args.hf_repo and not args.hf_file:
         parser.error("--hf-repo needs --hf-file")
     return args

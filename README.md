@@ -2,7 +2,7 @@
 
 [中文](#中文) · [Download the extension](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest) · [llama.cpp builds](https://github.com/ggml-org/llama.cpp/releases)
 
-Manage local GGUF models and llama-server in Hanafubuki. Install the ZIP from **Settings → Extensions**, then choose **llama.cpp** on the home page. Requires Hanafubuki 0.4.53 or newer in the 0.4 series. The host prepares the Python dependencies and provides the server process, task progress, terminal and embedded chat page.
+Manage local GGUF models and llama-server in Hanafubuki. Install the ZIP from **Settings → Extensions**, then choose **llama.cpp** on the home page. Requires Hanafubuki 0.4.74 or newer in the 0.4 series. The host prepares the Python dependencies and provides the server process, task progress, terminal and embedded chat page.
 
 ## Install and maintain a server
 
@@ -25,9 +25,13 @@ The numbered `b…` releases can be marked as previews upstream. The catalogue c
 
 The backend uses `instances = "own-types"` to read current paths and configuration, and `download.fetch` for `api.github.com` through the host proxy. The catalogue caches each page or tag for ten minutes. If a normal read falls back to a stale copy, refresh manually to retry. In extension settings choose when to try GitHub archive and Hugging Face model mirrors. The install task downloads the chosen files, checks available SHA-256 digests, runs the staged server's version check and records the installed build in `core/.hanafubuki-llama.json`. A replacement failure rolls back the program files. A missing or unreadable record leaves user files intact.
 
+### Models
+
+Stop the server and open **Models** to list GGUF files, sizes and modification times. Enter a Hugging Face repository and file path to download all shards with SHA-256 verification. Check Task Center and refresh the list when done. A conflicting file is kept. Confirming deletion permanently removes one file, even in an external folder. Change a deleted startup model before launching again. Directory mode rescans on restart.
+
 ## 中文
 
-在 **设置 → 扩展** 安装 [Release 中的 ZIP](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest)，从首页创建 llama.cpp 实例。支持 0.4.53 及更高的 0.4 系列宿主。主程序、模型和扩展分开更新。
+在 **设置 → 扩展** 安装 [Release 中的 ZIP](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest)，从首页创建 llama.cpp 实例。支持 0.4.74 及更高的 0.4 系列宿主。主程序、模型和扩展分开更新。
 
 - **版本**和**构建**默认留空。宿主提供的 sd-webui-all-in-one 检测硬件，扩展按平台、架构和真实发布文件选择构建，无需安装 PyTorch。NVIDIA 优先选择驱动支持的 CUDA 主包和同一发布内的匹配运行库，其他设备可按条件选择 ROCm、SYCL、Metal 或 CPU。
 - **导入**已有的 llama-server 时，如果缺少可用的安装记录，版本会显示为未记录。扩展不会为了识别版本运行该程序。手动选择版本会替换程序文件并生成之后检查更新所需的记录。
@@ -36,9 +40,13 @@ The backend uses `instances = "own-types"` to read current paths and configurati
 - **模型**页可浏览独立模型目录，支持使用外部文件夹。可用目录路由、本地 GGUF 文件，或填写 Hugging Face 仓库及文件名，分片模型填第一片。构建切换保留模型。**启动**页可覆盖上下文、GPU 层数和其他参数，启动后可在内嵌页面对话。
 - 扩展设置可调整 GitHub 和 Hugging Face 镜像策略。目录缓存十分钟，离线时可查看已有信息。若安装记录损坏，请保留模型目录，并在维护页重新安装主程序。
 
+### 模型
+
+停止服务后，在**模型**页查看 GGUF 文件、大小和修改时间。填写 Hugging Face 仓库及文件路径即可自动下载各分片并校验 SHA-256，遇到同名冲突会保留原文件。在任务中心查看进度，完成后刷新列表。确认删除会永久移除单个文件，外部目录中的原文件也会删除。若删除了启动模型，下次启动前需更改模型来源或文件。目录模式重启后自动刷新。
+
 ## Development
 
-The API 2 Kardia entry is `backend/main.py`. Its protocol handlers use `hanafubuki_llama/{releases,builds,installation,models,server}` together with the installer. `types/server.toml` describes the instance. The overview uses `ui/status.json`. The two management sections are Vue pages under `web/src/features`, built against the host frame SDK and component kit.
+The API 2 Kardia entry is `backend/main.py`. Its protocol handlers use `hanafubuki_llama/{releases,builds,installation,models,server}` together with the installer. `types/server.toml` describes the instance. The overview uses `ui/status.json`. The three management sections are Vue pages under `web/src/features`, built against the host frame SDK and component kit.
 
 Use Python 3.11+ and a sibling `../sd-webui-all-in-one` checkout with its dependencies. Set `SD_WEBUI_ALL_IN_ONE` to override its location in the installer tests. Use a separate environment outside the extension directory. A development link must contain no symlinks.
 
@@ -56,6 +64,8 @@ bun run build
 cd ..
 python scripts/package.py
 ```
+
+The manual **Installer tests** workflow runs the local HTTP and backend tests on Windows, Linux and macOS. The Windows fixture uses the .NET Framework C# compiler to produce a temporary executable. Unix fixtures use the system shell. No GPU or downloaded model is needed.
 
 Run `LLAMA_CPP_REAL_TEST=1 python -m pytest tests/test_real.py` for a networked CPU installation and inference. Also set `LLAMA_CPP_CUDA_MODEL` to a local GGUF on an NVIDIA machine to exercise automatic CUDA selection and layer offload. These tests use temporary directories.
 

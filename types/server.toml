@@ -126,7 +126,25 @@ help = { key = "ext.io.github.licyk.llama-cpp.parameters.extraArgsHelp" }
 modelComponent = "models"
 # `update-check`: the application's update check (daily, and the card's
 # button) asks the backend (`provider.checkUpdate`).
-operations = ["update", "terminal", "update-check"]
+operations = ["update", "terminal", "update-check", "download-model", "delete-model"]
+
+[[management.forms.download-model.parameters]]
+name = "hfRepo"
+kind = "text"
+label = { key = "ext.io.github.licyk.llama-cpp.parameters.hfRepo" }
+required = true
+
+[[management.forms.download-model.parameters]]
+name = "hfFile"
+kind = "text"
+label = { key = "ext.io.github.licyk.llama-cpp.parameters.hfFile" }
+required = true
+
+[[management.forms.delete-model.parameters]]
+name = "path"
+kind = "text"
+label = { key = "ext.io.github.licyk.llama-cpp.components.models" }
+required = true
 
 [[servers]]
 role = "ui"

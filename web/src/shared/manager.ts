@@ -1,7 +1,7 @@
 import { reactive, shallowRef } from "vue";
 import type * as Frame from "@hanafubuki/extension-sdk/frame";
 import type { PageId } from "../app/pages";
-import type { Status, Releases, Builds } from "./contracts";
+import type { Status, Releases, Builds, Models } from "./contracts";
 import {
   translate,
   info,
@@ -28,6 +28,8 @@ export function manager(id: PageId, client: Client) {
     error: "",
     actionError: "",
     submitted: false,
+    models: shallowRef<Models | null>(null),
+    modelWarning: false,
     status: shallowRef<Status | null>(null),
     releases: shallowRef<Releases | null>(null),
     builds: shallowRef<Builds | null>(null),
@@ -49,6 +51,14 @@ export function manager(id: PageId, client: Client) {
       page.actionError = "";
       page.submitted = false;
       try {
+        if (id === "models") {
+          const inventory = await client.call<Models>("models");
+          if (sequence === generation) {
+            page.models = inventory;
+            if (inventory.selected) page.modelWarning = false;
+          }
+          return;
+        }
         const status = await client.call<Status>("status", { refresh: force });
         if (sequence !== generation) return;
         page.status = status;
@@ -133,6 +143,28 @@ export function manager(id: PageId, client: Client) {
         id === "releases" ? { version: value } : { variant: value };
       return page.act(async () => {
         await client.updateInstance(values, update ? "update" : "reinstall");
+        page.submitted = true;
+      });
+    },
+    manageModel(
+      request: { path: string } | { hfRepo: string; hfFile: string },
+    ) {
+      if (
+        !page.models ||
+        page.models.running ||
+        page.busy ||
+        page.loading ||
+        page.error ||
+        page.submitted
+      )
+        return;
+      const selected = page.models.selected;
+      return page.act(async () => {
+        await client.call(
+          "path" in request ? "delete-model" : "download-model",
+          request,
+        );
+        page.modelWarning = "path" in request && selected === request.path;
         page.submitted = true;
       });
     },

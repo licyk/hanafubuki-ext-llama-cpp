@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 from hanafubuki_extension import INVALID_PARAMS, RpcError
@@ -11,6 +12,7 @@ from hanafubuki_llama.installation.record import read_record, server_path
 from hanafubuki_llama.models.directory import list_models
 from hanafubuki_llama.releases import supported_variants
 from hanafubuki_llama.releases.catalog import TAG
+from hanafubuki_llama.server.spec import model_file_name
 
 from .context import Context, component, pin
 from .plans import newer
@@ -135,4 +137,28 @@ def builds(ctx: Context, instance: dict[str, Any], refresh: bool) -> dict[str, A
         "recommendation": automatic.document() if automatic else None,
         "rows": rows,
         "stale": page.stale,
+    }
+
+
+def models(ctx: Context, instance: dict[str, Any]) -> dict[str, Any]:
+    root = component(instance, "models")
+    values = ctx.values(instance["id"])
+    source = values.get("modelSource")
+    selected = None
+    if source == "huggingface":
+        selected = root / model_file_name(values)
+    elif source == "file" and values.get("model"):
+        selected = Path(values["model"])
+        if not selected.is_absolute():
+            selected = component(instance, "core") / selected
+    selected = selected.resolve() if selected else None
+    rows = list_models(root)
+    return {
+        "path": str(root),
+        "running": instance.get("running", False),
+        "rows": [asdict(row) for row in rows],
+        "selected": next(
+            (row.name for row in rows if selected and (root / row.name).resolve() == selected),
+            None,
+        ),
     }

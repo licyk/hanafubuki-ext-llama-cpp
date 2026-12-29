@@ -40,3 +40,10 @@ export interface Builds {
   rows: { variant: string; build: Selection | null }[];
   stale: boolean;
 }
+
+export interface Models {
+  path: string;
+  running: boolean;
+  selected: string | null;
+  rows: { name: string; size: number; modified: number }[];
+}

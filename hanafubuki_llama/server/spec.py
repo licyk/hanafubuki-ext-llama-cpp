@@ -152,6 +152,7 @@ def _hf_file_ok(path: str) -> bool:
     parts = path.split("/")
     return (
         path.lower().endswith(".gguf")
+        and ":" not in path
         and not path.startswith("/")
         and "\\" not in path
         and all(part not in ("", ".", "..") for part in parts)

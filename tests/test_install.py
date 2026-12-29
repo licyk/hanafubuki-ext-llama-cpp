@@ -14,8 +14,10 @@ import os
 import stat
 import subprocess
 import tarfile
+import tempfile
 import threading
 import zipfile
+from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -133,7 +135,21 @@ def zip_build(top: str | None, files: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
+@cache
 def server_program(tag: str) -> bytes:
+    if OS_NAME == "windows":
+        # A shell script with an .exe suffix cannot exercise CreateProcess.
+        compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework/v4.0.30319/csc.exe"
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "server.cs"
+            source.write_text(
+                'class Server { static void Main() { System.Console.WriteLine("version: '
+                + tag
+                + '"); } }',
+                encoding="utf-8",
+            )
+            subprocess.run([compiler, "/nologo", source.name], cwd=work, check=True)
+            return source.with_suffix(".exe").read_bytes()
     return f"#!/bin/sh\necho 'version: {tag}'\n".encode()
 
 
@@ -173,7 +189,7 @@ def publish_two(site: Site) -> None:
             f"llama-b100-bin-{PLATFORM}-{ARCH}.tar.gz": tar_build(
                 "llama-b100",
                 {PROGRAM: server_program("b100"), "libllama.so.0.1": b"lib", "only-b100": b"x"},
-                {"libllama.so": "libllama.so.0.1"},
+                {} if OS_NAME == "windows" else {"libllama.so": "libllama.so.0.1"},
             )
         },
     )
@@ -190,7 +206,7 @@ def publish_two(site: Site) -> None:
 
 def test_a_named_release_with_a_top_directory_is_installed_flat(site, tmp_path):
     publish_two(site)
-    result = install(site, tmp_path, "--version", "b100")
+    result = install(site, tmp_path, "--version", "b100", "--variant", "cpu")
     assert_ok(result)
     core = tmp_path / "core"
     assert (core / PROGRAM).read_bytes() == server_program("b100")
@@ -280,31 +296,46 @@ def test_an_unknown_release_fails_with_why(site, tmp_path):
     assert "b999" in result.stderr
 
 
-@pytest.mark.skipif((OS_NAME, ARCH) != ("linux", "x64"), reason="a Linux x64 CUDA build")
-def test_a_cuda_build_gets_its_runtime(site, tmp_path):
-    release = site.release(
-        "b102",
-        {
-            "llama-b102-bin-ubuntu-cuda-12.8-x64.tar.gz": tar_build(
-                "llama-b102", {PROGRAM: server_program("b102"), "libggml-cuda.so": b"c"}, {}
-            ),
-            "cudart-llama-b102-bin-ubuntu-cuda-12.8-x64.tar.gz": tar_build(
-                "cudart", {"libcudart.so.12": b"rt", "libcublas.so.12": b"bl"}, {}
-            ),
-        },
+def test_platform_accelerated_build(site, tmp_path):
+    if OS_NAME == "macos":
+        publish_two(site)
+        variant = "metal" if ARCH == "arm64" else "cpu"
+        assert_ok(install(site, tmp_path, "--variant", variant))
+        record = known(read_record(tmp_path / "core"))
+        assert record["variant"] == variant and not record["runtime"]
+        return
+
+    if OS_NAME == "windows":
+        platform = "win"
+        suffix = "zip"
+        version = "13.5"
+        plugin, runtime, blas = "ggml-cuda.dll", "cudart64_13.dll", "cublas64_13.dll"
+    else:
+        platform = "ubuntu"
+        suffix = "tar.gz"
+        version = "12.8" if ARCH == "x64" else "13.5"
+        plugin, runtime, blas = "libggml-cuda.so", "libcudart.so", "libcublas.so"
+
+    def archive(top: str, files: dict[str, bytes]) -> bytes:
+        return zip_build(top, files) if OS_NAME == "windows" else tar_build(top, files, {})
+
+    asset = f"llama-b102-bin-{platform}-cuda-{version}-{ARCH}.{suffix}"
+    site.publish(
+        site.release(
+            "b102",
+            {
+                asset: archive("llama-b102", {PROGRAM: server_program("b102"), plugin: b"c"}),
+                "cudart-" + asset: archive("cudart", {runtime: b"rt", blas: b"bl"}),
+            },
+        )
     )
-    site.publish(release)
-    assert_ok(install(site, tmp_path, "--variant", "cuda-12"))
+    variant = "cuda-" + version.split(".")[0]
+    assert_ok(install(site, tmp_path, "--variant", variant))
     core = tmp_path / "core"
-    assert {path.name for path in core.iterdir()} == {
-        PROGRAM,
-        "libggml-cuda.so",
-        "libcudart.so.12",
-        "libcublas.so.12",
-        RECORD,
-    }
+    assert {path.name for path in core.iterdir()} == {PROGRAM, plugin, runtime, blas, RECORD}
     record = known(read_record(core))
-    assert record["runtime"] == "cudart-llama-b102-bin-ubuntu-cuda-12.8-x64.tar.gz"
+    assert record["runtime"] == "cudart-" + asset
+    assert record["variant"] == variant
 
 
 def test_a_hugging_face_model_is_downloaded_once(site, tmp_path, monkeypatch):
@@ -344,3 +375,49 @@ def test_a_hugging_face_model_is_downloaded_once(site, tmp_path, monkeypatch):
     )
     assert missing.returncode == 1
     assert "has no file Q4/other.gguf" in missing.stderr
+
+
+def test_model_only_shards_and_digest(site, tmp_path):
+    payload = b"GGUF model"
+    names = [f"x-{i:05d}-of-00002.gguf" for i in [1, 2]]
+    entries = []
+    for name in names:
+        entries.append(
+            {
+                "type": "file",
+                "path": name,
+                "lfs": {"oid": hashlib.sha256(payload).hexdigest(), "size": len(payload)},
+            }
+        )
+        site.routes["/owner/repo/resolve/main/" + name] = payload
+    site.routes["/api/models/owner/repo/tree/main"] = json.dumps(entries).encode()
+    args = (
+        "--only-model",
+        "--hf-repo",
+        "owner/repo",
+        "--hf-file",
+        names[0],
+        "--hf-endpoint",
+        site.url,
+    )
+    models = tmp_path / "models"
+    models.mkdir()
+    original = models / names[0]
+    original.write_bytes(b"user bytes")
+    assert install(site, tmp_path, *args).returncode != 0
+    assert original.read_bytes() == b"user bytes"
+    original.unlink()
+    site.routes["/owner/repo/resolve/main/" + names[0]] = b"bad digest"
+    assert install(site, tmp_path, *args).returncode != 0
+    assert not original.exists()
+    site.routes["/owner/repo/resolve/main/" + names[0]] = payload
+    assert_ok(install(site, tmp_path, *args))
+    assert [(models / name).read_bytes() for name in names] == [payload, payload]
+    assert not (tmp_path / "core").exists()
+    other = models / "other.txt"
+    other.write_text("keep")
+    assert install(site, tmp_path, "--delete-model", "other.txt").returncode != 0
+    assert install(site, tmp_path, "--delete-model", "../other.gguf").returncode != 0
+    assert_ok(install(site, tmp_path, "--delete-model", names[0]))
+    assert not original.exists()
+    assert other.exists() and (models / names[1]).exists()

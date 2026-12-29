@@ -14,7 +14,7 @@ from hanafubuki_llama.releases.source import Source
 from hanafubuki_llama.server.spec import server_argv, validate
 
 from . import plans, views
-from .context import Context
+from .context import TYPE, Context
 
 
 class Backend(Handler):
@@ -99,6 +99,20 @@ class Backend(Handler):
     ) -> dict[str, Any]:
         return plans.check(self.context(host, manual=bool(values.get("variant"))), values, instance)
 
+    def manage(
+        self,
+        host: Host,
+        type_id: str,
+        operation: str,
+        instance: dict[str, Any],
+        *,
+        values: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if type_id != TYPE or operation not in ("download-model", "delete-model"):
+            raise RpcError(INVALID_PARAMS, "Unknown model operation")
+        ctx = self.context(host, manual=True)
+        return plans.model(ctx, ctx.instance(instance["id"]), operation, values or {})
+
     def panel_query(
         self, host: Host, panel: str, block: str, context: dict[str, Any]
     ) -> dict[str, Any]:
@@ -110,6 +124,9 @@ class Backend(Handler):
     def frame_call(
         self, host: Host, frame: str, method: str, params: Any, context: dict[str, Any]
     ) -> Any:
+        if frame == "models" and method == "models":
+            ctx = self.context(host, manual=True)
+            return views.models(ctx, ctx.instance(context["instanceId"]))
         if frame not in ("releases", "builds"):
             raise RpcError(INVALID_PARAMS, "Unknown frame")
         args = params if isinstance(params, dict) else {}

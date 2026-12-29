@@ -6,6 +6,7 @@ import argparse
 import json
 import posixpath
 import re
+import tempfile
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -13,19 +14,20 @@ from typing import Any
 
 from sd_webui_all_in_one.mirror_manager import HUGGINGFACE_MIRROR_LIST
 
-from hanafubuki_llama.installation.transfer import InstallError, download, say
+from hanafubuki_llama.installation.transfer import InstallError, download, say, sha256_file
 
 HUGGINGFACE = "https://huggingface.co"
 _SPLIT = re.compile(r"^(?P<prefix>.+)-(?P<index>\d{5})-of-(?P<count>\d{5})\.gguf$")
 
 
-def download_model(args: argparse.Namespace, models: Path) -> None:
+def download_model(args: argparse.Namespace, models: Path, *, adding: bool = False) -> None:
     """Downloads a Hugging Face model file (each part of a split one) into ``models``.
 
     A file already there with the size the repository lists is kept.
 
     Args:
         args: The parsed arguments.
+        adding: Require verified content and preserve conflicting user files.
         models: The instance's ``models`` directory.
 
     Raises:
@@ -42,12 +44,26 @@ def download_model(args: argparse.Namespace, models: Path) -> None:
         if not isinstance(lfs, dict):
             lfs = {}
         size = lfs.get("size", entry.get("size"))
-        if target.is_file() and target.stat().st_size == size:
+        oid = lfs.get("oid")
+        if adding:
+            if not isinstance(oid, str) or not re.fullmatch("[a-f0-9]{64}", oid):
+                raise InstallError(f"Missing SHA-256 for {path}")
+            if target.is_symlink() or target.exists():
+                if not target.is_symlink() and target.is_file() and sha256_file(target) == oid:
+                    say(f"{target.name} is downloaded already")
+                    continue
+                raise InstallError(f"Refusing to overwrite {target.name}")
+        elif target.is_file() and target.stat().st_size == size:
             say(f"{target.name} is downloaded already")
             continue
         quoted = urllib.parse.quote(path)
         candidates = [f"{endpoint}/{args.hf_repo}/resolve/main/{quoted}" for endpoint in endpoints]
-        download(candidates, models, target.name, lfs.get("oid"))
+        if adding:
+            with tempfile.TemporaryDirectory(dir=models) as staging:
+                downloaded = download(candidates, Path(staging), target.name, oid)
+                downloaded.rename(target)
+        else:
+            download(candidates, models, target.name, lfs.get("oid"))
 
 
 def _hf_endpoints(args: argparse.Namespace) -> list[str]:

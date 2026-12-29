@@ -1,4 +1,4 @@
-export const pages = ["releases", "builds"] as const;
+export const pages = ["releases", "builds", "models"] as const;
 export type PageId = (typeof pages)[number];
 export function currentPage(): PageId {
   return (

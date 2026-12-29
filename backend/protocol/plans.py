@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from hanafubuki_extension import REQUEST_FAILED, RpcError
+from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, RpcError
 
 from hanafubuki_llama.installation.record import read_record, server_path
+from hanafubuki_llama.models.directory import model_path
 from hanafubuki_llama.releases.catalog import TAG
-from hanafubuki_llama.server.spec import escape
+from hanafubuki_llama.server.spec import escape, validate
 
 from .context import Context, component, pin
 from .selection import target
@@ -76,3 +77,46 @@ def install(
         },
         {"kind": "run", "cwd": "{component.core}", "command": command},
     ]
+
+
+def model(
+    ctx: Context, instance: dict[str, Any], operation: str, values: dict[str, Any]
+) -> dict[str, Any]:
+    if instance.get("running"):
+        raise RpcError(REQUEST_FAILED, ctx.labels["frame"]["stopModels"])
+    command = [
+        "{host.python}",
+        "{extension.root}/scripts/install.py",
+        "--core",
+        "{component.core}",
+        "--models",
+        "{component.models}",
+    ]
+    if operation == "delete-model":
+        name = values.get("path")
+        if not isinstance(name, str):
+            raise RpcError(INVALID_PARAMS, "Missing model path")
+        try:
+            model_path(component(instance, "models"), name)
+        except (ValueError, OSError) as exc:
+            raise RpcError(INVALID_PARAMS, str(exc)) from exc
+        command.append("--delete-model=" + escape(name))
+    else:
+        spec = {
+            "modelSource": "huggingface",
+            "hfRepo": values.get("hfRepo"),
+            "hfFile": values.get("hfFile"),
+        }
+        issues = validate(spec, ctx.system, ctx.arch)
+        if issues:
+            raise RpcError(INVALID_PARAMS, ", ".join(issues.values()))
+        settings = ctx.host.settings_get().get("values", {})
+        command += [
+            "--only-model",
+            "--hf-repo",
+            escape(values["hfRepo"].strip()),
+            "--hf-file=" + escape(values["hfFile"].strip()),
+            "--hf-mirror",
+            mirror(settings.get("huggingfaceMirror")),
+        ]
+    return {"steps": [{"kind": "run", "cwd": "{component.core}", "command": command}]}

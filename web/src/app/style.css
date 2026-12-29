@@ -1,9 +1,9 @@
 body {
   margin: 0;
 }
-html[data-page="releases"],
-html[data-page="releases"] body,
-html[data-page="releases"] #app {
+html:is([data-page="releases"], [data-page="models"]),
+html:is([data-page="releases"], [data-page="models"]) body,
+html:is([data-page="releases"], [data-page="models"]) #app {
   height: 100%;
 }
 main,
