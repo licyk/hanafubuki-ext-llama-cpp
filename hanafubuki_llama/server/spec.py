@@ -15,8 +15,7 @@ from hanafubuki_llama.releases import supported_variants
 
 _VERSION = re.compile(r"^(latest|b\d+)$")
 _HF_REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
-# Set by the host, so the extra arguments may not set them again.
-_RESERVED = ("--host", "--port")
+HOSTS = ("127.0.0.1", "0.0.0.0", "localhost")
 
 DEFAULTS: dict[str, Any] = {
     "version": "",
@@ -58,13 +57,18 @@ def validate(values: dict[str, Any], os_name: str, arch: str) -> dict[str, str]:
         if not _hf_file_ok(hf_file):
             issues["hfFile"] = "write the .gguf file's path in the repository"
     try:
-        _extra_argv(values, os_name)
+        endpoint(_extra_argv(values, os_name))
     except ValueError as error:
         issues["extraArgs"] = str(error)
     return issues
 
 
-def server_argv(values: dict[str, Any], os_name: str) -> list[str]:
+def server_argv(
+    values: dict[str, Any],
+    os_name: str,
+    arguments: list[str] | None = None,
+    port: int | None = None,
+) -> list[str]:
     """The ``ui`` role's command, as a plan template.
 
     Placeholders (``{component.core}``, ``{port}``) are the host's to fill;
@@ -78,7 +82,11 @@ def server_argv(values: dict[str, Any], os_name: str) -> list[str]:
         The argv.
     """
     program = "{component.core}/llama-server" + (".exe" if os_name == "windows" else "")
-    argv = [program, "--host", "127.0.0.1", "--port", "{port}"]
+    tokens = initial_arguments(values, os_name) if arguments is None else arguments
+    host, requested, extra = endpoint(tokens)
+    if requested is not None and port is not None and requested != port:
+        raise ValueError(f"--port changed to {requested} after reserving {port}, retry launch")
+    argv = [program, "--host", host, "--port", "{port}"]
     source = _text(values, "modelSource")
     if source == "file":
         argv += ["--model", escape(_text(values, "model"))]
@@ -88,11 +96,18 @@ def server_argv(values: dict[str, Any], os_name: str) -> list[str]:
         # Router mode: the web UI lists every model in the folder and loads
         # the one picked, so the server starts without one.
         argv += ["--models-dir", "{component.models}"]
+    argv.extend(escape(arg) for arg in extra)
+    return argv
+
+
+def initial_arguments(values: dict[str, Any], os_name: str) -> list[str]:
+    """Project the original install and launch form once, until an explicit edit."""
+    argv = []
     for name, flag in (("contextSize", "--ctx-size"), ("gpuLayers", "--gpu-layers")):
         value = values.get(name)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             argv += [flag, str(int(value))]
-    argv += [escape(arg) for arg in _extra_argv(values, os_name)]
+    argv += _extra_argv(values, os_name)
     return argv
 
 
@@ -101,9 +116,32 @@ def _extra_argv(values: dict[str, Any], os_name: str) -> list[str]:
         extra = split_args(_text(values, "extraArgs"), os_name)
     except ValueError as error:
         raise ValueError(f"cannot be split into arguments: {error}") from error
-    if any(arg.split("=", 1)[0] in _RESERVED for arg in extra):
-        raise ValueError(f"{', '.join(_RESERVED)} are set by Hanafubuki")
     return extra
+
+
+def endpoint(arguments: list[str]) -> tuple[str, int | None, list[str]]:
+    """Extract the listener once so the command and supervisor agree."""
+    options = {}
+    extra = []
+    tokens = iter(arguments)
+    for token in tokens:
+        flag, sep, value = token.partition("=")
+        if flag not in ("--host", "--port"):
+            extra.append(token)
+            continue
+        if flag in options:
+            raise ValueError(f"{flag} specified more than once")
+        options[flag] = value if sep else next(tokens, "")
+    host = options.get("--host", HOSTS[0])
+    if host not in HOSTS:
+        raise ValueError("--host must be one of " + ", ".join(HOSTS))
+    port = None
+    if "--port" in options:
+        text = options["--port"]
+        if not re.fullmatch(r"[0-9]{1,5}", text) or not 1 <= int(text) <= 65535:
+            raise ValueError("--port must be an integer from 1 to 65535")
+        port = int(text)
+    return host, port, extra
 
 
 def model_file_name(values: dict[str, Any]) -> str:

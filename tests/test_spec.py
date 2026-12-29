@@ -34,8 +34,8 @@ def test_the_defaults_are_good_on_every_platform():
             "hfFile",
             ".gguf",
         ),
-        ({"extraArgs": "--port 9 --jinja"}, ("linux", "x64"), "extraArgs", "set by Hanafubuki"),
-        ({"extraArgs": "--host=0.0.0.0"}, ("linux", "x64"), "extraArgs", "set by Hanafubuki"),
+        ({"extraArgs": "--port 65536"}, ("linux", "x64"), "extraArgs", "65535"),
+        ({"extraArgs": "--host="}, ("linux", "x64"), "extraArgs", "--host"),
         ({"extraArgs": "--alias 'open"}, ("linux", "x64"), "extraArgs", "cannot be split"),
     ],
 )

@@ -7,12 +7,12 @@ from typing import Any
 
 from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, RpcError
 
-from hanafubuki_llama.installation.record import read_record, server_path
+from hanafubuki_llama.installation.record import server_path
 from hanafubuki_llama.models.directory import model_path
 from hanafubuki_llama.releases.catalog import TAG
 from hanafubuki_llama.server.spec import escape, validate
 
-from .context import Context, component, pin
+from .context import Context, clean_record, component, pin
 from .selection import target
 
 
@@ -22,7 +22,7 @@ def newer(latest: str, installed: str) -> bool:
 
 def check(ctx: Context, values: dict[str, Any], instance: dict[str, Any]) -> dict[str, Any]:
     core = component(instance, "core")
-    record = read_record(core) or {}
+    record = clean_record(ctx.host, core)
     current = str(record.get("tag") or "")
     labels = ctx.labels["status"]
     if not TAG.fullmatch(current):
@@ -46,7 +46,7 @@ def install(
 ) -> list[dict[str, Any]]:
     choice, _ = target(ctx, values)
     if kind == "update":
-        record = read_record(component(instance, "core")) or {}
+        record = clean_record(ctx.host, component(instance, "core"))
         if pin(values) or not newer(choice.tag, str(record.get("tag") or "")):
             raise RpcError(REQUEST_FAILED, ctx.labels["status"]["noNewer"])
     settings = ctx.host.settings_get().get("values", {})

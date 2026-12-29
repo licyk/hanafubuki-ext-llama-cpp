@@ -25,7 +25,7 @@
     "gpuLayers": "GPU layers",
     "gpuLayersHelp": "Layers offloaded to the GPU (--gpu-layers). Empty lets llama.cpp choose.",
     "extraArgs": "Extra arguments",
-    "extraArgsHelp": "More llama-server arguments, split as a shell would, e.g. --jinja --flash-attn on. --host and --port are set by Hanafubuki."
+    "extraArgsHelp": "More llama-server arguments, split as a shell would, e.g. --jinja --flash-attn on. Use --host and --port to set the listening address and port."
   },
   "variants": {
     "cpu": "CPU",

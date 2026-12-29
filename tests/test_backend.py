@@ -12,7 +12,7 @@ import pytest
 from guest_host import ExtensionGuest
 from support import PYTHON, ROOT, SD_WEBUI_ALL_IN_ONE, environment
 
-from hanafubuki_llama.installation.record import write_record
+from hanafubuki_llama.installation.record import RECORD_FIELDS, write_record
 from hanafubuki_llama.releases import RELEASES_URL, host_platform
 
 TYPE = "io.github.licyk.llama-cpp:server"
@@ -87,6 +87,16 @@ def host(tmp_path, instance):
             "settings.get": {"values": {"githubMirror": "always"}},
             "host.info": {"platform": host_platform()[0], "locale": "en"},
             "instances.configuration": {"values": {}},
+            "config.normalize": lambda params: {
+                "value": {
+                    key: value for key, value in params["value"].items() if key in RECORD_FIELDS
+                },
+                "changes": [
+                    {"kind": "fieldRemoved", "pointer": "/" + key}
+                    for key in params["value"]
+                    if key not in RECORD_FIELDS
+                ],
+            },
             "instances.ofType": {
                 "instances": [
                     {
@@ -214,7 +224,7 @@ def test_launch_plan(host):
     assert unknown["error"]["code"] == -32602
 
 
-def test_launch_values_override_install_values_next_start(host):
+def test_old_launch_values_are_ignored_after_the_argument_editor(host):
     request = {
         "type": TYPE,
         "role": "ui",
@@ -224,9 +234,61 @@ def test_launch_values_override_install_values_next_start(host):
         "launchValues": {"contextSize": 0, "extraArgs": "--jinja"},
     }
     argv = host.call("provider.launchPlan", request)["result"]["argv"]
-    assert argv[-5:] == ["--ctx-size", "0", "--gpu-layers", "7", "--jinja"]
+    assert argv[-5:] == ["--ctx-size", "8192", "--gpu-layers", "7", "--verbose"]
     request["launchValues"] = {"extraArgs": "--port=8088"}
-    assert host.call("provider.launchPlan", request)["error"]["code"] == -32602
+    assert host.call("provider.launchPlan", request)["result"]["argv"][-1] == "--verbose"
+
+
+def test_dynamic_launch_arguments(host, instance):
+    request = {
+        "type": TYPE,
+        "role": "ui",
+        "values": {"contextSize": 4096},
+        "launchValues": {"gpuLayers": 7},
+        "instance": {"id": "i1", "components": {"core": {"path": str(instance / "core")}}},
+    }
+    initial = host.call("provider.launchArguments", request)["result"]
+    assert initial["defaults"] == ["--ctx-size", "4096"]
+    assert initial["port"] is None
+    write_record(
+        instance / "core",
+        {
+            "serverHelp": """----- common params -----
+-t,    --threads N                      Threads
+--host HOST                             Address
+--port PORT                             Port
+--custom-build                          Build only
+--jinja, --no-jinja                     Template
+--flash-attn [on|off|auto]              Mode
+--control-vector-layer-range START END  Range
+"""
+        },
+    )
+    tokens = ["--host", "0.0.0.0", "--port=9090", "-t", "6", "--custom-build", "--alias", "{port}"]
+    request["arguments"] = tokens
+    profile = host.call("provider.launchArguments", request)["result"]
+    assert profile["port"] == 9090 and not profile["issues"]
+    assert profile["catalog"]["catalog_revision"] != initial["catalog"]["catalog_revision"]
+    args = {item["name"]: item for item in profile["catalog"]["arguments"]}
+    assert "custom-build" in args and "ctx-size" not in args
+    assert args["threads"]["flags"] == ["--threads", "-t"]
+    assert args["jinja"]["exclusive_group"] == args["no-jinja"]["exclusive_group"] == "jinja"
+    assert args["flash-attn"]["choices"] == ["on", "off", "auto"]
+    assert args["control-vector-layer-range"]["min_values"] == 2
+    argv = host.call("provider.launchPlan", dict(request, port=9090))["result"]["argv"]
+    assert argv[1:5] == ["--host", "0.0.0.0", "--port", "{port}"]
+    assert argv.count("--port") == 1 and argv[-1] == "{{port}}" and "--ctx-size" not in argv
+    cleared = host.call("provider.launchPlan", dict(request, port=4321, arguments=[]))["result"][
+        "argv"
+    ]
+    assert "--ctx-size" not in cleared and "--gpu-layers" not in cleared
+    for tokens, key in [
+        (["--port", "0"], "port"),
+        (["--host=localhost", "--host=0.0.0.0"], "host"),
+        (["-t", "abc"], "threads"),
+    ]:
+        result = host.call("provider.launchArguments", dict(request, arguments=tokens))["result"]
+        assert key in result["issues"]
 
 
 def frame(host, method, params=None):
@@ -279,6 +341,44 @@ def test_an_instance_of_another_extension_is_refused(host):
         "ui.panel.query", {"panel": "status", "block": "install", "context": {"instanceId": "x"}}
     )
     assert response["error"]["code"] == -32602
+
+
+def test_an_old_record_is_cleaned_and_refreshed(host, instance):
+    core = instance / "core"
+    write_record(
+        core,
+        {
+            "tag": "b12284",
+            "variant": "cpu",
+            "legacy": {"nested": True},
+            "oldRuntime": "cuda-12",
+        },
+    )
+    params = {
+        "type": TYPE,
+        "role": "ui",
+        "values": {},
+        "instance": {"id": "i1", "components": {"core": {"path": str(core)}}},
+    }
+    profile = host.call("provider.launchArguments", params)["result"]
+    assert profile["catalog"]
+    record = json.loads((core / ".hanafubuki-llama.json").read_text())
+    assert record == {"tag": "b12284", "variant": "cpu"}
+    assert any(
+        method == "config.normalize" and params["shape"]["kind"] == "object"
+        for method, params in host.calls
+    )
+
+
+def test_an_unsplittable_extra_argument_is_an_issue_not_a_crash(host, instance):
+    params = {
+        "type": TYPE,
+        "role": "ui",
+        "values": {"extraArgs": "--alias 'open"},
+        "instance": {"id": "i1", "components": {"core": {"path": str(instance / "core")}}},
+    }
+    result = host.call("provider.launchArguments", params)["result"]
+    assert "extraArgs" in result["issues"]
 
 
 def test_the_releases_cache_is_written_in_the_data_directory(host, tmp_path, instance):

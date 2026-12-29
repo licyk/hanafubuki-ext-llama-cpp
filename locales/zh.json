@@ -25,7 +25,7 @@
     "gpuLayers": "GPU 层数",
     "gpuLayersHelp": "卸载到 GPU 的层数（--gpu-layers）。留空由 llama.cpp 自动选择。",
     "extraArgs": "额外参数",
-    "extraArgsHelp": "更多 llama-server 参数，按 shell 规则拆分，如 --jinja --flash-attn on。--host 和 --port 由 Hanafubuki 设置。"
+    "extraArgsHelp": "更多 llama-server 参数，按 shell 规则拆分，如 --jinja --flash-attn on。可通过 --host 和 --port 指定监听地址和端口。"
   },
   "variants": {
     "cpu": "CPU",

@@ -53,7 +53,7 @@ def test_the_manifest():
     data = manifest()
     assert data["id"] == "io.github.licyk.llama-cpp"
     assert re.match(r"^\d+\.\d+\.\d+$", data["version"])
-    assert data["engines"] == {"hanafubuki": ">=0.4.74, <0.5", "api": 2}
+    assert data["engines"] == {"hanafubuki": ">=0.4.75, <0.5", "api": 2}
     assert data["update"] == {"url": f"{RELEASES}/latest/download/latest.json"}
     assert data["backend"] == {
         "python": "backend/main.py",
@@ -88,10 +88,7 @@ def test_the_type():
     assert server["readiness"] == {"http": "/health", "timeoutSeconds": 600}
     assert "command" not in server
     names = {parameter["name"] for parameter in data["install"]["parameters"]}
-    launch_fields = {field["name"]: field for field in data["launch"]["parameters"]}
-    assert set(launch_fields) == {"contextSize", "gpuLayers", "extraArgs"}
-    assert launch_fields.keys() <= names
-    assert all("default" not in field for field in launch_fields.values())
+    assert data["launch"] == {"argumentRole": "ui"}
     for signature in data["discovery"]:
         assert set(signature["values"]) <= names
         assert set(signature["components"]) == {"core", "models"}

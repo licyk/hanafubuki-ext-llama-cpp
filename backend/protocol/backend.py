@@ -11,10 +11,11 @@ from hanafubuki_extension import INVALID_PARAMS, Handler, Host, RpcError
 from hanafubuki_llama.builds.device import Device, detect
 from hanafubuki_llama.releases import host_platform
 from hanafubuki_llama.releases.source import Source
-from hanafubuki_llama.server.spec import server_argv, validate
+from hanafubuki_llama.server.catalog import catalog, validate_arguments
+from hanafubuki_llama.server.spec import initial_arguments, server_argv, validate
 
 from . import plans, views
-from .context import TYPE, Context
+from .context import TYPE, Context, clean_record, component
 
 
 class Backend(Handler):
@@ -75,6 +76,37 @@ class Backend(Handler):
         ctx = self.context(host, manual=bool(values.get("variant")))
         return plans.install(ctx, values, instance, kind)
 
+    def launch_arguments(
+        self,
+        host: Host,
+        type_id: str,
+        role: str,
+        values: dict[str, Any],
+        instance: dict[str, Any],
+        *,
+        launch_values: dict[str, Any],
+        arguments: list[str] | None,
+    ) -> dict[str, Any]:
+        if role != "ui":
+            raise RpcError(INVALID_PARAMS, f"Unknown role {role}")
+        record = clean_record(host, component(instance, "core"))
+        zh = host.call("host.info").get("locale", "en").startswith("zh")
+        issues: dict[str, str] = {}
+        defaults: list[str] = []
+        if arguments is None:
+            try:
+                defaults = initial_arguments(values, host_platform()[0])
+            except ValueError as error:
+                issues["extraArgs"] = str(error)
+        port, argument_issues = validate_arguments(defaults if arguments is None else arguments)
+        issues.update(argument_issues)
+        return {
+            "catalog": catalog(type_id, record.get("serverHelp"), zh),
+            "defaults": defaults,
+            "port": port,
+            "issues": issues,
+        }
+
     def launch_plan(
         self,
         host: Host,
@@ -85,11 +117,12 @@ class Backend(Handler):
         instance: dict[str, Any],
         *,
         launch_values: dict[str, Any] | None = None,
+        arguments: list[str] | None = None,
     ) -> dict[str, Any]:
         if role != "ui":
             raise RpcError(INVALID_PARAMS, f"Unknown role {role}")
         try:
-            argv = server_argv({**values, **(launch_values or {})}, host_platform()[0])
+            argv = server_argv(values, host_platform()[0], arguments, port)
         except ValueError as error:
             raise RpcError(INVALID_PARAMS, str(error)) from error
         return {"argv": argv, "env": {}}

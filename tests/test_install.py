@@ -143,14 +143,20 @@ def server_program(tag: str) -> bytes:
         with tempfile.TemporaryDirectory() as work:
             source = Path(work) / "server.cs"
             source.write_text(
-                'class Server { static void Main() { System.Console.WriteLine("version: '
+                "class Server { static void Main(string[] args) { "
+                'System.Console.WriteLine(args[0]=="--help" ? "--build-'
+                + tag
+                + '  Build flag" : "version: '
                 + tag
                 + '"); } }',
                 encoding="utf-8",
             )
             subprocess.run([compiler, "/nologo", source.name], cwd=work, check=True)
             return source.with_suffix(".exe").read_bytes()
-    return f"#!/bin/sh\necho 'version: {tag}'\n".encode()
+    return (
+        f'#!/bin/sh\nif [ "$1" = "--help" ]; then echo "--build-{tag}  Build flag"; '
+        f'else echo "version: {tag}"; fi\n'
+    ).encode()
 
 
 def install(
@@ -215,6 +221,7 @@ def test_a_named_release_with_a_top_directory_is_installed_flat(site, tmp_path):
         assert os.readlink(core / "libllama.so") == "libllama.so.0.1"
     record = known(read_record(core))
     assert record["tag"] == "b100"
+    assert "--build-b100" in record["serverHelp"]
     assert record["variant"] == "cpu"
     assert record["asset"] == f"llama-b100-bin-{PLATFORM}-{ARCH}.tar.gz"
     assert not (core / ".staging").exists()
@@ -231,6 +238,7 @@ def test_latest_replaces_the_previous_build(site, tmp_path):
     assert os.access(core / PROGRAM, os.X_OK)
     assert sorted(path.name for path in core.iterdir()) == sorted([PROGRAM, RECORD])
     assert known(read_record(core))["tag"] == "b101"
+    assert "--build-b101" in known(read_record(core))["serverHelp"]
 
 
 def test_a_bad_binary_version_keeps_the_previous_build(site, tmp_path):

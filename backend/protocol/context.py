@@ -11,6 +11,12 @@ from typing import Any
 from hanafubuki_extension import INVALID_PARAMS, Host, RpcError
 
 from hanafubuki_llama.builds.device import Device
+from hanafubuki_llama.installation.record import (
+    RECORD_SHAPE,
+    normalize_record,
+    read_record,
+    write_record,
+)
 from hanafubuki_llama.releases import host_platform
 from hanafubuki_llama.releases.source import Source
 
@@ -52,6 +58,31 @@ def component(instance: dict[str, Any], key: str) -> Path:
     if not entry or not entry.get("path"):
         raise RpcError(INVALID_PARAMS, f"Missing {key} component")
     return Path(entry["path"])
+
+
+def clean_record(host: Host, core: Path) -> dict[str, Any]:
+    """The installed build, with fields this version does not know removed.
+
+    The host cleans it (``config.normalize``) and, when cleaning changed the
+    record, it is written back so the instance holds the current format.
+
+    Args:
+        host: The host API.
+        core: The instance's ``core`` directory.
+
+    Returns:
+        The record, or an empty mapping when there is none.
+    """
+    record = read_record(core)
+    if record is None:
+        return {}
+    cleaned, changed = normalize_record(
+        record,
+        lambda value: host.config_normalize({"value": value, "shape": RECORD_SHAPE}),
+    )
+    if changed:
+        write_record(core, cleaned)
+    return cleaned
 
 
 def pin(values: dict[str, Any]) -> str:

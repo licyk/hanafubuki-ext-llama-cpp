@@ -56,6 +56,7 @@ def install_build(args: argparse.Namespace, core: Path, selection: Selection) ->
             entry.rename(build / entry.name)
     _verify(build / server.name, selection.tag)
     receipt = {
+        "serverHelp": _server_help(build / server.name),
         "tag": selection.tag,
         "variant": selection.variant,
         "reason": selection.reason,
@@ -71,6 +72,24 @@ def install_build(args: argparse.Namespace, core: Path, selection: Selection) ->
     _swap(core, build, staging / "previous", receipt)
     shutil.rmtree(staging, ignore_errors=True)
     say(f"Installed llama.cpp {selection.tag} into {core}")
+
+
+def _server_help(program: Path) -> str:
+    try:
+        result = subprocess.run(
+            [str(program), "--help"],
+            cwd=program.parent,
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return (
+        (result.stdout + result.stderr).decode("utf-8", errors="replace")
+        if not result.returncode
+        else ""
+    )
 
 
 def _verify(program: Path, tag: str) -> None:

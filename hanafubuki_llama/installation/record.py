@@ -4,11 +4,34 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from hanafubuki_extension.protocol import ConfigShape
 
 RECORD = ".hanafubuki-llama.json"
 STAGING = ".staging"
+RECORD_FIELDS = (
+    "tag",
+    "variant",
+    "asset",
+    "url",
+    "sha256",
+    "runtime",
+    "runtimeSha256",
+    "installedAt",
+    "reason",
+    "os",
+    "arch",
+    "serverHelp",
+)
+# What the host's config.normalize keeps: every recorded field, nothing else.
+RECORD_SHAPE: ConfigShape = {
+    "kind": "object",
+    "fields": [{"name": name, "shape": {"kind": "opaque"}} for name in RECORD_FIELDS],
+}
 
 
 def server_path(core: Path, system: str) -> Path:
@@ -46,3 +69,26 @@ def write_record(core: Path, record: dict[str, Any]) -> None:
         os.replace(partial, target)
     finally:
         partial.unlink(missing_ok=True)
+
+
+def normalize_record(
+    record: dict[str, Any], normalize: Callable[[dict[str, Any]], Any]
+) -> tuple[dict[str, Any], bool]:
+    """The record with unknown or incompatible fields removed by the host.
+
+    Args:
+        record: The record as it reads.
+        normalize: The host's ``config.normalize`` call with ``RECORD_SHAPE``.
+
+    Returns:
+        The cleaned record and whether cleaning removed anything. A host that
+        cannot clean (an older one, or a failed call) leaves it as it read.
+    """
+    try:
+        result = normalize(record)
+    except Exception:
+        return record, False
+    value = result.get("value") if isinstance(result, dict) else None
+    if not isinstance(value, dict):
+        return record, False
+    return value, bool(result.get("changes"))

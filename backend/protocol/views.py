@@ -8,13 +8,13 @@ from typing import Any
 
 from hanafubuki_extension import INVALID_PARAMS, RpcError
 
-from hanafubuki_llama.installation.record import read_record, server_path
+from hanafubuki_llama.installation.record import server_path
 from hanafubuki_llama.models.directory import list_models
 from hanafubuki_llama.releases import supported_variants
 from hanafubuki_llama.releases.catalog import TAG
 from hanafubuki_llama.server.spec import model_file_name
 
-from .context import Context, component, pin
+from .context import Context, clean_record, component, pin
 from .plans import newer
 from .selection import applicable, available
 
@@ -47,8 +47,9 @@ def options(
 def status(ctx: Context, instance: dict[str, Any]) -> dict[str, Any]:
     core = component(instance, "core")
     models = component(instance, "models")
-    record = read_record(core) or {}
+    record = clean_record(ctx.host, core)
     present = server_path(core, ctx.system).is_file()
+    record.pop("serverHelp", None)
     actual = record if TAG.fullmatch(str(record.get("tag", ""))) and present else None
     values = ctx.values(instance["id"])
     return {
@@ -99,7 +100,7 @@ def releases(ctx: Context, instance: dict[str, Any], params: dict[str, Any]) -> 
     page = ctx.source.get(ctx.host, page=number, tag=tag, refresh=params.get("refresh") is True)
     values = ctx.values(instance["id"])
     variant = values.get("variant") or ""
-    record = read_record(component(instance, "core")) or {}
+    record = clean_record(ctx.host, component(instance, "core"))
     current = str(record.get("tag", ""))
     rows = []
     for item in page.rows:
