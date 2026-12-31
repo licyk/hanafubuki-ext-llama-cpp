@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import locale
 import os
+import re
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -71,6 +72,39 @@ class RejectRedirect(urllib.request.HTTPRedirectHandler):
         raise RpcError(REQUEST_FAILED, "Unexpected catalogue redirect")
 
 
+def language_token(value: str | None) -> str | None:
+    """Normalize BCP 47, POSIX and Windows language names."""
+    token = re.split(r"[-_.@\s(]", (value or "").strip().casefold(), maxsplit=1)[0]
+    if token in {"zh", "chinese"}:
+        return "zh"
+    if token in {"en", "english"}:
+        return "en"
+    return None
+
+
+def effective_language(preference: str | None) -> str:
+    explicit = language_token(preference)
+    if explicit:
+        return explicit
+    if (preference or "auto").strip().casefold() not in {"auto", ""}:
+        return "en"
+    environment = next(
+        (os.environ[key] for key in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(key)), ""
+    )
+    language = language_token(environment)
+    if language:
+        return language
+    # The host's bundled Python may inherit C.UTF-8 on Windows even when
+    # its actual OS locale is Chinese (Simplified)_China.
+    neutral = re.split(r"[.@]", environment.strip().casefold(), maxsplit=1)[0]
+    if neutral not in {"", "c", "posix"}:
+        return "en"
+    try:
+        return language_token(locale.getlocale()[0]) or "en"
+    except (ValueError, TypeError, OSError):
+        return "en"
+
+
 class Host:
     def __init__(self, client: HostClient):
         self.client = client
@@ -80,7 +114,7 @@ class Host:
 
     def locale(self):
         language = self.info().get("preferences", {}).get("locale", "auto")
-        return (locale.getlocale()[0] or "en") if language == "auto" else language
+        return effective_language(language)
 
     def settings_get(self):
         return {"values": self.client.get_settings()}

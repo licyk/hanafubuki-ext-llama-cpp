@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from hanafubuki_sdk import HostClient
-from support import SD_WEBUI_ALL_IN_ONE
+from support import ROOT, SD_WEBUI_ALL_IN_ONE
 
 from backend.protocol import plans
 from backend.protocol.transport import ProviderApp
@@ -776,3 +776,32 @@ def test_native_model_removal_requires_current_identity_and_revision(host, insta
     assert not (instance / "models/sub/b.gguf").exists()
     assert (instance / "models/a.gguf").exists()
     assert any(m == "tasks.finish" and p["status"] == "completed" for m, p in host.calls)
+
+
+@pytest.mark.parametrize(
+    ("preference", "environment", "system", "expected"),
+    [
+        ("auto", "C.UTF-8", "Chinese (Simplified)_China", "zh"),
+        ("auto", "C.UTF-8", "English_United States", "en"),
+        ("auto", "POSIX", "zh_CN", "zh"),
+        ("auto", "zh_CN.UTF-8", "English_United States", "zh"),
+        ("auto", "en_US.UTF-8", "Chinese (Simplified)_China", "en"),
+        ("auto", "de_DE.UTF-8", "Chinese (Simplified)_China", "en"),
+        ("zh-CN", "en_US.UTF-8", "English_United States", "zh"),
+        ("en-US", "zh_CN.UTF-8", "Chinese (Simplified)_China", "en"),
+        ("Chinese (Simplified)_China", "C.UTF-8", "English_United States", "zh"),
+    ],
+)
+def test_native_backend_locale(host, monkeypatch, preference, environment, system, expected):
+    import locale
+
+    monkeypatch.delenv("LC_ALL", raising=False)
+    monkeypatch.delenv("LC_MESSAGES", raising=False)
+    monkeypatch.setenv("LANG", environment)
+    monkeypatch.setattr(locale, "getlocale", lambda: (system, "936"))
+    host.answers["host.info"]["locale"] = preference
+    params = {"panel": "status", "block": "install", "context": {"instanceId": "i1"}}
+    result = host.call("ui.panel.query", params)["result"]["rows"]
+    labels = json.loads((ROOT / "locales" / f"{expected}.json").read_text("utf-8"))["status"]
+    assert labels["release"] in {row["label"] for row in result}
+    assert labels["models"] in {row["label"] for row in result}
