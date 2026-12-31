@@ -1,14 +1,12 @@
-"""Hanafubuki API 2 adapter."""
+"""llama.cpp provider planning and UI queries, shared by the v2 HTTP adapter."""
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
-from hanafubuki_extension import INVALID_PARAMS, Handler, Host, RpcError
-
 from hanafubuki_llama.builds.device import Device, detect
+from hanafubuki_llama.errors import INVALID_PARAMS, RpcError
 from hanafubuki_llama.releases import host_platform
 from hanafubuki_llama.releases.source import Source
 from hanafubuki_llama.server.catalog import catalog, validate_arguments
@@ -16,20 +14,15 @@ from hanafubuki_llama.server.spec import initial_arguments, server_argv, validat
 
 from . import plans, views
 from .context import TYPE, Context, clean_record, component
+from .host import Host
 
 
-class Backend(Handler):
-    def __init__(self) -> None:
-        self.source: Source | None = None
+class Backend:
+    def __init__(self, data_dir: Path) -> None:
+        self.source = Source(data_dir)
         self.device: Device | None = None
 
-    def initialize(self, host: Host, params: dict[str, Any]) -> dict[str, Any]:
-        self.source = Source(Path(params.get("dataDir") or os.environ["HANAFUBUKI_EXTENSION_DATA"]))
-        return super().initialize(host, params)
-
     def context(self, host: Host, *, refresh: bool = False, manual: bool = False) -> Context:
-        if not self.source:
-            raise RpcError(INVALID_PARAMS, "Initialize first")
         if manual:
             device = Device("manual")
         else:
@@ -90,7 +83,7 @@ class Backend(Handler):
         if role != "ui":
             raise RpcError(INVALID_PARAMS, f"Unknown role {role}")
         record = clean_record(host, component(instance, "core"))
-        zh = host.call("host.info").get("locale", "en").startswith("zh")
+        zh = host.locale().startswith("zh")
         issues: dict[str, str] = {}
         defaults: list[str] = []
         if arguments is None:

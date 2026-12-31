@@ -4,15 +4,21 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from typing import Any
 
 import pytest
-from guest_host import ExtensionGuest
-from support import PYTHON, ROOT, SD_WEBUI_ALL_IN_ONE, environment
+from hanafubuki_sdk import HostClient
+from support import SD_WEBUI_ALL_IN_ONE
 
-from hanafubuki_llama.installation.record import RECORD_FIELDS, write_record
+from backend.protocol import plans
+from backend.protocol.transport import ProviderApp
+from hanafubuki_llama.errors import RpcError
+from hanafubuki_llama.installation.record import write_record
 from hanafubuki_llama.releases import RELEASES_URL, host_platform
 
 TYPE = "io.github.licyk.llama-cpp:server"
@@ -20,35 +26,197 @@ FIXTURE = Path(__file__).parent / "fixtures" / "releases.json"
 
 
 class Host:
-    """The application's side: calls the backend and answers its calls."""
+    """Test-only driver translating historical assertions to the real HTTP wire."""
 
     def __init__(self, data_dir: Path, answers: dict[str, Any]) -> None:
-        self.process = subprocess.Popen(
-            [PYTHON, str(ROOT / "backend" / "main.py")],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=ROOT,
-            env={**environment(SD_WEBUI_ALL_IN_ONE), "HANAFUBUKI_EXTENSION_DATA": str(data_dir)},
-        )
         self.answers = answers
-        self.calls: list[tuple[str, Any]] = []
-        self.guest = ExtensionGuest(self.process, self._answer)
+        self.calls = []
+        owner = self
+
+        class Bridge(BaseHTTPRequestHandler):
+            def do_POST(self):
+                assert self.headers["Authorization"] == "Bearer fixture-token"
+                data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                method, params = data["method"], data["payload"]
+                try:
+                    response = owner.answer(method, params)
+                    raw = json.dumps({"result": response}).encode()
+                    self.send_response(200)
+                except (KeyError, ValueError):
+                    raw = b'{"error":"missing instance or method"}'
+                    self.send_response(400)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, *_):
+                pass
+
+        self.bridge = ThreadingHTTPServer(("127.0.0.1", 0), Bridge)
+        self.bridge_thread = Thread(target=self.bridge.serve_forever, daemon=True)
+        self.bridge_thread.start()
+        client = HostClient(
+            TYPE.split(":")[0],
+            0,
+            str(data_dir),
+            f"http://127.0.0.1:{self.bridge.server_port}",
+            "fixture-token",
+        )
+        self.app = ProviderApp(client)
+        self.app.adapter.fetch_catalog = lambda url, destination: owner.fetch(url, destination)
+        self.server = self.app.create_server(0)
+        self.worker = Thread(target=self.server.serve_forever, daemon=True)
+        self.worker.start()
+        self.app.register()
+
+    def answer(self, method, params):
+        self.calls.append((method, params))
+        if method == "instances.register_type":
+            self.descriptor = params["descriptor"]
+            return {"typeId": TYPE}
+        if method == "extensions.settings.get":
+            return self.answers.get("settings.get", {}).get("values", {})
+        if method == "host.info":
+            return {
+                "preferences": {
+                    "locale": self.answers.get("host.info", {}).get("locale", "en"),
+                    "network": {"proxyMode": "disabled"},
+                }
+            }
+        if method == "instances.get":
+            row = next(
+                (
+                    r
+                    for r in self.answers["instances.ofType"]["instances"]
+                    if r["id"] == params["instanceId"]
+                ),
+                None,
+            )
+            if not row:
+                raise KeyError("instance")
+            return {
+                "instance": {
+                    "id": row["id"],
+                    "name": row["name"],
+                    "configRevision": 1,
+                    "componentPaths": row["components"],
+                },
+                "install": {
+                    "type": row["type"],
+                    "instanceIdentity": "id1",
+                    "lifecycle": {"state": "ready"},
+                    "spec": self.answers.get("instances.configuration", {}).get("values", {}),
+                },
+                "availability": {"state": "available"},
+                "installDir": row["path"],
+            }
+        if method == "tasks.begin":
+            return {"id": params["id"]}
+        if method == "tasks.finish":
+            return {"id": params["id"]}
+        raise KeyError(method)
+
+    def fetch(self, url, destination):
+        params = {"url": url, "destination": str(destination)}
+        self.calls.append(("download.fetch", params))
+        callback = self.answers.get("download.fetch")
+        if not callback:
+            raise RpcError(-32003, "GitHub catalogue unavailable")
+        return callback(params)
+
+    def request(self, path, body, token="fixture-token", headers=None):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.server.server_port}" + path,
+            data=json.dumps(body).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token,
+                **(headers or {}),
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.status, json.load(resp)
+        except urllib.error.HTTPError as error:
+            return error.code, json.load(error)
 
     def call(self, method: str, params: Any = None) -> dict[str, Any]:
-        return self.guest.call(method, params)
-
-    def _answer(self, method, params):
-        self.calls.append((method, params))
-        answer = self.answers.get(method)
-        if answer is None:
-            return {"error": {"code": -32601, "message": f"no method {method}"}}
-        return {"result": answer(params) if callable(answer) else answer}
+        params = dict(params or {})
+        if method == "initialize":
+            return {"result": {"protocolVersion": 2}}
+        if method.startswith("provider.manage."):
+            # Plan assertions exercise the preserved domain planner, not a removed host endpoint.
+            try:
+                instance = self.app.adapter.instance(params["instance"]["id"])
+                listed = self.answers["instances.ofType"]["instances"][0]
+                instance["running"] = listed.get("running", False)
+                ctx = self.app.backend.context(self.app.adapter, manual=True)
+                return {
+                    "result": plans.model(ctx, instance, method.rsplit(".", 1)[1], params["values"])
+                }
+            except RpcError as exc:
+                return {"error": {"code": exc.code, "message": str(exc)}}
+        if method.startswith("provider."):
+            hooks = {
+                "validateSpec": "validate_spec",
+                "installOptions": "install_options",
+                "installPlan": "install_plan",
+                "launchPlan": "launch_plan",
+                "launchArguments": "argument_profile",
+                "checkUpdate": "check_update",
+            }
+            hook = hooks[method.split(".")[1]]
+            params["typeId"] = params.pop("type")
+            if (loc := params.get("instance")) is not None:
+                row = self.answers["instances.ofType"]["instances"][0]
+                loc.setdefault("root", row["path"])
+                if hook != "check_update" or loc.get("components"):
+                    loc["components"] = {**row["components"], **loc.get("components", {})}
+            if hook == "argument_profile":
+                params["config"] = {
+                    "launchArgs": params.get("arguments"),
+                    "launchArgumentOrigin": "user" if "arguments" in params else "pendingDefault",
+                }
+            code, result = self.request("/" + self.app.capability + "/provider/" + hook, params)
+            if code == 200:
+                key = {
+                    "validate_spec": "issues",
+                    "install_options": "options",
+                    "install_plan": "steps",
+                }.get(hook)
+                return {"result": {key: result} if key else result}
+        else:
+            rpc = (
+                params.get("method")
+                if method == "ui.frame.call"
+                else "overview"
+                if method == "ui.panel.query"
+                else "unknown"
+            )
+            code, result = self.request(
+                "/rpc",
+                {
+                    "method": rpc,
+                    "payload": {**(params.get("context") or {}), **(params.get("params") or {})},
+                },
+            )
+            if code == 200:
+                return result
+        return {
+            "error": {
+                "code": result.get("code", -32601 if method == "unknown" else -32003),
+                "message": result.get("error"),
+            }
+        }
 
     def close(self) -> int:
-        assert self.call("shutdown") == {"result": {}}
-        self.guest.close()
-        return self.process.wait(timeout=10)
+        self.server.shutdown()
+        self.server.server_close()
+        self.bridge.shutdown()
+        self.bridge.server_close()
+        self.worker.join(2)
+        self.bridge_thread.join(2)
+        return 0
 
 
 @pytest.fixture
@@ -87,16 +255,6 @@ def host(tmp_path, instance):
             "settings.get": {"values": {"githubMirror": "always"}},
             "host.info": {"platform": host_platform()[0], "locale": "en"},
             "instances.configuration": {"values": {}},
-            "config.normalize": lambda params: {
-                "value": {
-                    key: value for key, value in params["value"].items() if key in RECORD_FIELDS
-                },
-                "changes": [
-                    {"kind": "fieldRemoved", "pointer": "/" + key}
-                    for key in params["value"]
-                    if key not in RECORD_FIELDS
-                ],
-            },
             "instances.ofType": {
                 "instances": [
                     {
@@ -130,7 +288,7 @@ def host(tmp_path, instance):
 
 
 def test_unknown_call_is_reported(host):
-    assert host.call("unknown")["error"]["code"] == -32601
+    assert host.call("unknown")["error"]["code"] == -32602
 
 
 def test_validate_spec(host):
@@ -364,10 +522,7 @@ def test_an_old_record_is_cleaned_and_refreshed(host, instance):
     assert profile["catalog"]
     record = json.loads((core / ".hanafubuki-llama.json").read_text())
     assert record == {"tag": "b12284", "variant": "cpu"}
-    assert any(
-        method == "config.normalize" and params["shape"]["kind"] == "object"
-        for method, params in host.calls
-    )
+    assert not any(method == "config.normalize" for method, _ in host.calls)
 
 
 def test_an_unsplittable_extra_argument_is_an_issue_not_a_crash(host, instance):
@@ -586,3 +741,38 @@ def test_refuse_unsafe_model_paths(host, instance):
     assert "error" in operation(host, "delete-model", path="linked/keep.gguf")
     assert original.read_bytes() == b"keep"
     assert outside.read_bytes() == b"keep"
+
+
+def test_native_provider_and_rpc_are_separately_authenticated(host, instance):
+    native = "/" + host.app.capability + "/provider/validate_spec"
+    payload = {"typeId": TYPE, "values": {"variant": "cpu"}}
+    assert host.request(native, payload, token="wrong")[0] == 200  # capability, native only
+    assert host.request(native, payload, headers={"Origin": "https://untrusted.invalid"})[0] == 403
+    assert host.request(native, payload, headers={"Sec-Fetch-Site": "same-origin"})[0] == 403
+    assert host.request("/provider/validate_spec", payload)[0] == 404
+    request = {"method": "models", "payload": {"instanceId": "i1"}}
+    assert host.request("/rpc", request, token="wrong")[0] == 401
+    assert host.request("/rpc", request)[1]["result"]["rows"]
+    request["payload"]["instanceId"] = "not-owned"
+    assert host.request("/rpc", request)[0] == 400
+
+
+def test_native_model_removal_requires_current_identity_and_revision(host, instance, monkeypatch):
+    import time
+
+    # The isolated subprocess runs the real installer but only removes a synthetic file.
+    monkeypatch.setenv("PYTHONPATH", str(SD_WEBUI_ALL_IN_ONE))
+    request = {
+        "method": "delete-model",
+        "payload": {"instanceId": "i1", "identity": "id1", "revision": 0, "path": "sub/b.gguf"},
+    }
+    assert host.request("/rpc", request)[0] == 400
+    assert (instance / "models/sub/b.gguf").exists()
+    request["payload"]["revision"] = 1
+    assert host.request("/rpc", request)[0] == 200
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not any(m == "tasks.finish" for m, _ in host.calls):
+        time.sleep(0.1)
+    assert not (instance / "models/sub/b.gguf").exists()
+    assert (instance / "models/a.gguf").exists()
+    assert any(m == "tasks.finish" and p["status"] == "completed" for m, p in host.calls)

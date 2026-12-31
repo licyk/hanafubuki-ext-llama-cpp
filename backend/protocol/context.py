@@ -8,9 +8,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from hanafubuki_extension import INVALID_PARAMS, Host, RpcError
-
 from hanafubuki_llama.builds.device import Device
+from hanafubuki_llama.errors import INVALID_PARAMS, RpcError
 from hanafubuki_llama.installation.record import (
     RECORD_SHAPE,
     normalize_record,
@@ -19,6 +18,8 @@ from hanafubuki_llama.installation.record import (
 )
 from hanafubuki_llama.releases import host_platform
 from hanafubuki_llama.releases.source import Source
+
+from .host import Host
 
 TYPE = "io.github.licyk.llama-cpp:server"
 
@@ -40,14 +41,11 @@ class Context:
 
     @classmethod
     def read(cls, host: Host, source: Source, device: Device) -> Context:
-        locale = host.call("host.info").get("locale", "en")
+        locale = host.locale()
         return cls(host, source, device, *host_platform(), strings(locale.startswith("zh")))
 
     def instance(self, key: str) -> dict[str, Any]:
-        for instance in self.host.call("instances.ofType", {"type": TYPE}).get("instances", []):
-            if instance.get("type") == TYPE and instance.get("id") == key:
-                return instance
-        raise RpcError(INVALID_PARAMS, f"No llama.cpp instance {key}")
+        return self.host.instance(key)
 
     def values(self, instance_id: str) -> dict[str, Any]:
         return dict(self.host.instance_configuration(instance_id).get("values", {}))

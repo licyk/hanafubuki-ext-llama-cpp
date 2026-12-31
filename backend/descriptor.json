@@ -1,0 +1,288 @@
+{
+  "name": "server",
+  "provider": "backend",
+  "displayName": {
+    "en": "llama.cpp server",
+    "zh": "llama.cpp 服务器"
+  },
+  "description": {
+    "en": "Runs llama.cpp's llama-server with its chat page: a GGUF model from Hugging Face, a file, or a folder of models to pick from.",
+    "zh": "运行 llama.cpp 的 llama-server 及其聊天页面：模型可来自 Hugging Face、本地文件，或在模型文件夹中选择。"
+  },
+  "preview": "images/preview.png",
+  "components": [
+    {
+      "name": "core",
+      "label": {
+        "en": "llama.cpp",
+        "zh": "llama.cpp"
+      }
+    },
+    {
+      "name": "models",
+      "label": {
+        "en": "Models",
+        "zh": "模型"
+      },
+      "external": "allowed"
+    }
+  ],
+  "runtime": {
+    "kind": "none"
+  },
+  "environment": {
+    "path": [
+      "{component.core}"
+    ],
+    "vars": {
+      "LLAMA_CACHE": "{component.models}"
+    }
+  },
+  "install": {
+    "parameters": [
+      {
+        "name": "version",
+        "kind": "select",
+        "optionsSource": "releases",
+        "options": [
+          {
+            "value": "",
+            "label": {
+              "en": "Automatic (latest available)",
+              "zh": "自动（最新可用）"
+            }
+          }
+        ],
+        "label": {
+          "en": "Version",
+          "zh": "版本"
+        },
+        "help": {
+          "en": "Leave empty to follow the latest complete release for this build. A selected number stays pinned.",
+          "zh": "留空时跟踪包含所需构建的最新发布。指定发布号后保持固定。"
+        },
+        "default": ""
+      },
+      {
+        "name": "variant",
+        "kind": "select",
+        "label": {
+          "en": "Build",
+          "zh": "构建"
+        },
+        "help": {
+          "en": "Select using the detected hardware, or require an exact build and matching runtime.",
+          "zh": "默认按当前设备推荐。手选时必须有匹配的主程序和运行库。"
+        },
+        "default": "",
+        "optionsSource": "builds",
+        "options": [
+          {
+            "value": "",
+            "label": {
+              "en": "Automatic (hardware)",
+              "zh": "自动（按硬件）"
+            }
+          }
+        ]
+      },
+      {
+        "name": "modelSource",
+        "kind": "select",
+        "label": {
+          "en": "Model",
+          "zh": "模型"
+        },
+        "help": {
+          "en": "Where the server's model comes from.",
+          "zh": "服务器模型的来源。"
+        },
+        "default": "directory",
+        "options": [
+          {
+            "value": "directory",
+            "label": {
+              "en": "Models folder: pick one on the server's page",
+              "zh": "模型文件夹：在服务器页面中选择"
+            }
+          },
+          {
+            "value": "huggingface",
+            "label": {
+              "en": "Download from Hugging Face",
+              "zh": "从 Hugging Face 下载"
+            }
+          },
+          {
+            "value": "file",
+            "label": {
+              "en": "A file on this computer",
+              "zh": "本机上的文件"
+            }
+          }
+        ]
+      },
+      {
+        "name": "hfRepo",
+        "kind": "text",
+        "label": {
+          "en": "Hugging Face repository",
+          "zh": "Hugging Face 仓库"
+        },
+        "help": {
+          "en": "owner/name, e.g. ggml-org/gemma-3-1b-it-GGUF. The file is downloaded into the Models folder at install.",
+          "zh": "owner/name，如 ggml-org/gemma-3-1b-it-GGUF。安装时下载到模型文件夹。"
+        },
+        "visibleWhen": {
+          "key": "modelSource",
+          "equals": "huggingface"
+        },
+        "requiredWhen": {
+          "key": "modelSource",
+          "equals": "huggingface"
+        }
+      },
+      {
+        "name": "hfFile",
+        "kind": "text",
+        "label": {
+          "en": "Model file",
+          "zh": "模型文件"
+        },
+        "help": {
+          "en": "The .gguf file's path in the repository, e.g. gemma-3-1b-it-Q4_K_M.gguf. For a split model, the first part.",
+          "zh": "仓库中 .gguf 文件的路径，如 gemma-3-1b-it-Q4_K_M.gguf。分卷模型填第一卷。"
+        },
+        "visibleWhen": {
+          "key": "modelSource",
+          "equals": "huggingface"
+        },
+        "requiredWhen": {
+          "key": "modelSource",
+          "equals": "huggingface"
+        }
+      },
+      {
+        "name": "model",
+        "kind": "path",
+        "path": "file",
+        "label": {
+          "en": "Model file",
+          "zh": "模型文件"
+        },
+        "help": {
+          "en": "A .gguf file on this computer.",
+          "zh": "本机上的 .gguf 文件。"
+        },
+        "visibleWhen": {
+          "key": "modelSource",
+          "equals": "file"
+        },
+        "requiredWhen": {
+          "key": "modelSource",
+          "equals": "file"
+        }
+      },
+      {
+        "name": "contextSize",
+        "kind": "number",
+        "label": {
+          "en": "Context size",
+          "zh": "上下文长度"
+        },
+        "help": {
+          "en": "Tokens of context (--ctx-size). 0 takes the model's own, which can need a lot of memory.",
+          "zh": "上下文的 token 数（--ctx-size）。0 表示使用模型自身的长度，可能需要大量内存。"
+        },
+        "default": 4096,
+        "min": 0,
+        "step": 1,
+        "advanced": true
+      },
+      {
+        "name": "gpuLayers",
+        "kind": "number",
+        "label": {
+          "en": "GPU layers",
+          "zh": "GPU 层数"
+        },
+        "help": {
+          "en": "Layers offloaded to the GPU (--gpu-layers). Empty lets llama.cpp choose.",
+          "zh": "卸载到 GPU 的层数（--gpu-layers）。留空由 llama.cpp 自动选择。"
+        },
+        "min": 0,
+        "step": 1,
+        "advanced": true
+      },
+      {
+        "name": "extraArgs",
+        "kind": "text",
+        "label": {
+          "en": "Extra arguments",
+          "zh": "额外参数"
+        },
+        "help": {
+          "en": "More llama-server arguments, split as a shell would, e.g. --jinja --flash-attn on. Use --host and --port to set the listening address and port.",
+          "zh": "更多 llama-server 参数，按 shell 规则拆分，如 --jinja --flash-attn on。可通过 --host 和 --port 指定监听地址和端口。"
+        },
+        "advanced": true
+      }
+    ]
+  },
+  "launch": {
+    "argumentRole": "ui"
+  },
+  "management": {
+    "modelComponent": "models",
+    "operations": [
+      "update",
+      "terminal",
+      "update-check"
+    ]
+  },
+  "servers": [
+    {
+      "role": "ui",
+      "port": {
+        "allocate": true
+      },
+      "readiness": {
+        "http": "/health",
+        "timeoutSeconds": 600
+      },
+      "restart": "on-failure",
+      "webview": true
+    }
+  ],
+  "discovery": [
+    {
+      "markers": [
+        "core/llama-server",
+        "models"
+      ],
+      "components": {
+        "core": "core",
+        "models": "models"
+      },
+      "values": {
+        "version": "",
+        "variant": ""
+      }
+    },
+    {
+      "markers": [
+        "core/llama-server.exe",
+        "models"
+      ],
+      "components": {
+        "core": "core",
+        "models": "models"
+      },
+      "values": {
+        "version": "",
+        "variant": ""
+      }
+    }
+  ],
+  "defaultName": "llama.cpp"
+}

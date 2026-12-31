@@ -7,11 +7,15 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
-from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, Host, RpcError
+from hanafubuki_llama.errors import INVALID_PARAMS, REQUEST_FAILED, RpcError
 
 from .catalog import API, PAGE_SIZE, RELEASES_URL, TAG, ordered
+
+
+class Host(Protocol):
+    def fetch_catalog(self, url: str, destination: Path) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -56,7 +60,7 @@ class Source:
             self.cache.mkdir(parents=True, exist_ok=True)
             partial = self.cache / f"{name}.part"
             try:
-                host.download_fetch({"url": url, "destination": str(partial)})
+                host.fetch_catalog(url, partial)
                 result = _read(partial, tag)
                 partial.replace(self.cache / f"{name}.json")
                 return result

@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from hanafubuki_extension import REQUEST_FAILED, RpcError
-
 from hanafubuki_llama.builds.choice import choose, priorities
+from hanafubuki_llama.errors import REQUEST_FAILED, RpcError
 from hanafubuki_llama.releases.catalog import Selection
 from hanafubuki_llama.releases.source import Page
 

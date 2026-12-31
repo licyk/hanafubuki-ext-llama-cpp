@@ -6,8 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from hanafubuki_extension import INVALID_PARAMS, RpcError
-
+from hanafubuki_llama.errors import INVALID_PARAMS, RpcError
 from hanafubuki_llama.installation.record import server_path
 from hanafubuki_llama.models.directory import list_models
 from hanafubuki_llama.releases import supported_variants

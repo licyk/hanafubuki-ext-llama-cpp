@@ -5,8 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from hanafubuki_extension import INVALID_PARAMS, REQUEST_FAILED, RpcError
-
+from hanafubuki_llama.errors import INVALID_PARAMS, REQUEST_FAILED, RpcError
 from hanafubuki_llama.installation.record import server_path
 from hanafubuki_llama.models.directory import model_path
 from hanafubuki_llama.releases.catalog import TAG

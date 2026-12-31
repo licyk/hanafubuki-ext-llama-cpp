@@ -6,10 +6,7 @@ import json
 import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from hanafubuki_extension.protocol import ConfigShape
+from typing import Any
 
 RECORD = ".hanafubuki-llama.json"
 STAGING = ".staging"
@@ -28,7 +25,7 @@ RECORD_FIELDS = (
     "serverHelp",
 )
 # What the host's config.normalize keeps: every recorded field, nothing else.
-RECORD_SHAPE: ConfigShape = {
+RECORD_SHAPE: dict[str, Any] = {
     "kind": "object",
     "fields": [{"name": name, "shape": {"kind": "opaque"}} for name in RECORD_FIELDS],
 }
