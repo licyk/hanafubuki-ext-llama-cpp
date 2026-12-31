@@ -1,53 +1,27 @@
 <script setup lang="ts">
-import { onScopeDispose } from "vue";
-import * as frame from "@hanafubuki/extension-sdk/frame";
-import { AsyncRegion, InfoBar } from "@hanafubuki/extension-sdk/ui";
-import { currentPage } from "./pages";
+import { onMounted, onScopeDispose, ref } from "vue";
+import type { ExtensionApi } from "@hanafubuki/extension-sdk";
+import { AsyncRegion, InfoBar, RefreshButton } from "../shared/nativeUi";
+import type { PageId } from "./pages";
+import { nativeClient } from "../shared/client";
 import { manager } from "../shared/manager";
 import Releases from "../features/releases/Releases.vue";
 import Models from "../features/models/Models.vue";
 import Builds from "../features/builds/Builds.vue";
-
-const page = manager(currentPage(), frame);
-page.locale = frame.locale() || "en";
-let ready = false;
-let connected = true;
-const reload = (force = false) => {
-  if (ready && connected) void page.refresh(force);
-};
-const off = [
-  frame.onHeaderAction((action) => {
-    if (action === "refresh") reload(true);
-  }),
-  frame.onLocale((locale) => {
-    if (page.locale !== locale) {
-      page.locale = locale;
-      reload();
-    }
-  }),
-  frame.onBackend((state) => {
-    const wasConnected = connected;
-    connected = state.state === "active";
-    if (!connected) page.disconnect(state.reason);
-    else if (!wasConnected) reload();
-  }),
-  frame.onSettings(() => reload()),
-  frame.onLayout(
-    (box) => (page.compact = box.density === "compact" || box.width < 460),
-  ),
-  frame.onLayoutReady(() => {
-    ready = true;
-    reload();
-  }),
-];
-onScopeDispose(() => {
-  off.forEach((fn) => fn());
-  page.disconnect();
-});
-frame.ready();
+const props = defineProps<{api:ExtensionApi; instanceId:string; id:PageId}>();
+const emit = defineEmits<{(e:"change", id:PageId):void}>();
+const page = manager(props.id, nativeClient(props.api, props.instanceId, id=>emit("change",id)));
+page.locale = document.documentElement.lang || navigator.language || "en";
+const el = ref<HTMLElement|null>(null);
+let timer: ReturnType<typeof setInterval> | undefined;
+let resize: ResizeObserver | undefined;
+const reload = (force=false) => { if (!page.busy) void page.refresh(force); };
+const lang = new MutationObserver(()=>{page.locale=document.documentElement.lang||navigator.language;reload();});
+onMounted(()=>{reload();timer=setInterval(()=>{if(page.submitted&&!page.busy)reload();},2500);lang.observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});resize=new ResizeObserver(([entry])=>{if(entry)page.compact=entry.contentRect.width<460;});if(el.value)resize.observe(el.value);});
+onScopeDispose(()=>{if(timer)clearInterval(timer);lang.disconnect();resize?.disconnect();page.disconnect();});
 </script>
 <template>
-  <main
+  <main ref="el" class="hf-llama"
     :class="{ compact: page.compact, fill: page.id !== 'builds' }"
     :aria-busy="page.loading"
   >
@@ -110,6 +84,7 @@ frame.ready();
           severity="warning"
           :message="page.info('offline')"
         />
+        <div class="actions"><RefreshButton :busy="page.loading" :disabled="page.busy" :label="page.t('refresh')" @click="reload(true)" /></div>
         <Builds :page="page" :status="page.status" />
       </div>
     </AsyncRegion>

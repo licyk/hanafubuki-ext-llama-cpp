@@ -13,10 +13,6 @@ from pathlib import Path
 import pytest
 from support import ROOT
 
-if sys.version_info < (3, 11):
-    pytest.skip("tomllib needs Python 3.11", allow_module_level=True)
-import tomllib
-
 sys.path.insert(0, str(ROOT / "scripts"))
 import package
 
@@ -25,11 +21,11 @@ RELEASES = "https://github.com/licyk/hanafubuki-ext-llama-cpp/releases"
 
 
 def manifest() -> dict:
-    return tomllib.loads((ROOT / "hanafubuki-extension.toml").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "extension.json").read_text(encoding="utf-8"))
 
 
 def descriptor() -> dict:
-    return tomllib.loads((ROOT / "types" / "server.toml").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "backend" / "descriptor.json").read_text(encoding="utf-8"))
 
 
 def flatten(prefix: str, value: object) -> set[str]:
@@ -53,22 +49,24 @@ def test_the_manifest():
     data = manifest()
     assert data["id"] == "io.github.licyk.llama-cpp"
     assert re.match(r"^\d+\.\d+\.\d+$", data["version"])
-    assert data["engines"] == {"hanafubuki": ">=0.4.75, <0.5", "api": 2}
+    assert data["engines"] == {"hanafubuki": ">=0.5.0"}
     assert data["update"] == {"url": f"{RELEASES}/latest/download/latest.json"}
     assert data["backend"] == {
-        "python": "backend/main.py",
+        "runtime": "python",
+        "entry": "backend/main.py",
         "requirements": "requirements.txt",
         "sdWebuiAllInOne": True,
     }
-    assert data["permissions"]["instances"] == "own-types"
-    contributes = data["contributes"]
-    for path in (data["backend"]["python"], contributes["settings"]):
+    for path in (data["backend"]["entry"], data["frontend"]["entry"], data["frontend"]["style"]):
         assert (ROOT / path).is_file()
-    for entry in contributes["ui"]:
-        assert (ROOT / (entry.get("entry") or entry["source"])).is_file()
-    for locale in ("en", "zh"):
-        assert (ROOT / contributes["locales"].replace("{locale}", locale)).is_file()
-    assert list(ROOT.glob(contributes["instanceTypes"])) == [ROOT / "types" / "server.toml"]
+    schema = json.loads(
+        (
+            ROOT / "web/node_modules/@hanafubuki/extension-sdk/schemas/extension.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    import jsonschema
+
+    jsonschema.validate(data, schema)
 
 
 def test_the_type():
@@ -81,8 +79,6 @@ def test_the_type():
         "update",
         "terminal",
         "update-check",
-        "download-model",
-        "delete-model",
     ]
     (server,) = data["servers"]
     assert server["readiness"] == {"http": "/health", "timeoutSeconds": 600}
@@ -109,12 +105,6 @@ def test_the_preview_is_a_16_by_9_png():
 
 
 def test_every_message_key_is_in_both_locales():
-    used = set()
-    used |= message_keys(descriptor())
-    used |= message_keys(json.loads((ROOT / "schemas" / "settings.json").read_text("utf-8")))
-    used |= message_keys(json.loads((ROOT / "ui" / "status.json").read_text("utf-8")))
-    assert used
-    assert all(key.startswith(PREFIX) for key in used)
     strings = {
         locale: flatten(
             PREFIX, json.loads((ROOT / "locales" / f"{locale}.json").read_text("utf-8"))
@@ -122,12 +112,14 @@ def test_every_message_key_is_in_both_locales():
         for locale in ("en", "zh")
     }
     assert strings["en"] == strings["zh"]
-    assert used <= strings["en"], used - strings["en"]
+    assert not message_keys(descriptor()), "v2 descriptor embeds localized literal labels"
+    for parameter in descriptor()["install"]["parameters"]:
+        assert set(parameter["label"]) == {"en", "zh"}
 
 
 def test_the_repository_holds_no_links():
     """A development link of the repository refuses any link inside it."""
-    links = [path for path in ROOT.rglob("*") if path.is_symlink()]
+    links = [ROOT / path for path in package.package_files() if (ROOT / path).is_symlink()]
     assert links == []
 
 
@@ -137,24 +129,24 @@ def test_the_archive_holds_the_package_only(tmp_path):
     with zipfile.ZipFile(archive) as opened:
         names = set(opened.namelist())
     for required in (
-        "hanafubuki-extension.toml",
+        "extension.json",
         "backend/main.py",
         "requirements.txt",
         "scripts/install.py",
         "hanafubuki_llama/releases/catalog.py",
-        "types/server.toml",
+        "backend/descriptor.json",
         "images/preview.png",
-        "ui/status.json",
-        "ui/releases/index.js",
-        "ui/builds/index.js",
-        "ui/models/index.js",
+        "dist/index.js",
+        "dist/style.css",
         "backend/protocol/backend.py",
         "hanafubuki_llama/builds/choice.py",
         "locales/zh.json",
     ):
         assert required in names
     for name in names:
-        assert not name.startswith(("tests/", "tools/", ".git", "dist/"))
+        assert not name.startswith(("tests/", "tools/", ".git", "ui/", "schemas/", "types/"))
+        if name.startswith("dist/"):
+            assert name in {"dist/index.js", "dist/style.css"}
         assert "__pycache__" not in name
     assert "scripts/package.py" not in names
     assert "pyproject.toml" not in names

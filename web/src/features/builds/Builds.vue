@@ -8,7 +8,7 @@ import {
   BaseCollapsible,
   SectionShell,
   VersionEntryList,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/nativeUi";
 import type { Page } from "../../shared/manager";
 import type { Status } from "../../shared/contracts";
 const props = defineProps<{ page: Page; status: Status }>();
@@ -165,7 +165,7 @@ const files = computed(() => {
       :switchable="!status.running"
       :busy="page.locked()"
       :empty-text="page.t('missing')"
-      @activate="(id) => page.change(id)"
+      @activate="(id: string) => page.change(id)"
     />
   </SectionShell>
 </template>

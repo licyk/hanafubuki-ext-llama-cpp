@@ -150,7 +150,11 @@ class ProviderApp(ExtensionApp):
             frame = (
                 "models" if method == "models" else "builds" if method == "builds" else "releases"
             )
-            return b.frame_call(h, frame, method, payload, context)
+            value = b.frame_call(h, frame, method, payload, context)
+            if method in {"status", "models"} and isinstance(value, dict):
+                with self.lock:
+                    value["running"] = bool(value.get("running") or instance_id in self.busy)
+            return value
         if method == "overview":
             return b.panel_query(h, "status", "install", context)
         if method in {"download-model", "delete-model"}:
@@ -199,8 +203,10 @@ class ProviderApp(ExtensionApp):
                 }:
                     env.pop(name)
             for scheme, address in self.adapter.proxy().items():
-                if scheme in {"http", "https"}:
+                if scheme in {"http", "https", "no"}:
                     env[scheme + "_proxy"] = address
+            if self.adapter.proxy_mode() == "disabled":
+                env["no_proxy"] = "*"
             task = self.host.tasks_begin(
                 "llama.cpp model operation", task_id="llama-model-" + secrets.token_hex(8)
             )

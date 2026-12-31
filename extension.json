@@ -1,0 +1,28 @@
+{
+  "$schema": "./web/node_modules/@hanafubuki/extension-sdk/schemas/extension.schema.json",
+  "id": "io.github.licyk.llama-cpp",
+  "name": "llama.cpp",
+  "version": "0.5.0",
+  "author": "licyk",
+  "license": "GPL-3.0-only",
+  "description": {
+    "en": "Install, run and update llama.cpp's llama-server, with its chat page in Hanafubuki.",
+    "zh": "安装、运行和更新 llama.cpp 的 llama-server，并在 Hanafubuki 中打开其聊天页面。"
+  },
+  "engines": {
+    "hanafubuki": ">=0.5.0"
+  },
+  "frontend": {
+    "entry": "dist/index.js",
+    "style": "dist/style.css"
+  },
+  "backend": {
+    "runtime": "python",
+    "entry": "backend/main.py",
+    "requirements": "requirements.txt",
+    "sdWebuiAllInOne": true
+  },
+  "update": {
+    "url": "https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest/download/latest.json"
+  }
+}

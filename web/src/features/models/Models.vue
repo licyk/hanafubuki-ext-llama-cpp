@@ -9,7 +9,7 @@ import {
   SettingsGroup,
   SettingsRow,
   useDeferredPresence,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/nativeUi";
 import type { Page } from "../../shared/manager";
 
 const props = defineProps<{ page: Page }>();

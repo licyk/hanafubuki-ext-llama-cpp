@@ -1,0 +1,17 @@
+import { strict as assert } from "node:assert";
+import { readFile } from "node:fs/promises";
+import * as vue from "vue";
+const code = await readFile(new URL("../../dist/index.js", import.meta.url), "utf8");
+assert.ok(code.length < 200_000, "shared Vue must not be bundled");
+assert.ok(!/\bfrom\s*["'](?:vue|@hanafubuki\/)/.test(code), "no unresolved runtime imports");
+const stub = vue.defineComponent({render:()=>vue.h("div")});
+Object.assign(globalThis, {__hanafubukiRuntime:{vue,ui:new Proxy({}, {get:()=>stub})},document:{documentElement:{lang:"en"}},MutationObserver:class {observe(){} disconnect(){}}});
+const ext=(await import("../../dist/index.js")).default;
+const slots:any[]=[]; const disposals:Function[]=[];
+await ext.activate({contribute:{slot:(slot:any)=>{slots.push(slot);return {dispose(){}};}},onDispose:(dispose:Function)=>disposals.push(dispose)});
+assert.equal(slots.length,5);
+assert.deepEqual(slots.filter(s=>s.slot==="management:sections").map(s=>s.id),["releases","builds","models"]);
+for (const slot of slots.filter(s=>s.slot.startsWith("management:"))) assert.deepEqual(slot.types,["io.github.licyk.llama-cpp:server"]);
+assert.equal(slots.filter(s=>s.slot==="settings:sections").length,1);
+for(const dispose of disposals) dispose();
+console.log("Native v2 bundle: shared runtime and five registrations passed");

@@ -1,5 +1,5 @@
 import { reactive, shallowRef } from "vue";
-import type * as Frame from "@hanafubuki/extension-sdk/frame";
+
 import type { PageId } from "../app/pages";
 import type { Status, Releases, Builds, Models } from "./contracts";
 import {
@@ -11,10 +11,11 @@ import {
   type InfoKey,
 } from "./text";
 
-type Client = Pick<
-  typeof Frame,
-  "call" | "updateInstance" | "openManagementSection"
->;
+interface Client {
+  call<T>(method:string, params?:Record<string,unknown>):Promise<T>;
+  updateInstance(values:Record<string,unknown>, mode?:"update"|"reinstall"):Promise<void>;
+  openManagementSection(path:string):Promise<void>;
+}
 
 export function manager(id: PageId, client: Client) {
   let generation = 0;

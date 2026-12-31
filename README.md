@@ -2,7 +2,7 @@
 
 [中文](#中文) · [Download the extension](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest) · [llama.cpp builds](https://github.com/ggml-org/llama.cpp/releases)
 
-Manage local GGUF models and llama-server in Hanafubuki. Install the ZIP from **Settings → Extensions**, then choose **llama.cpp** on the home page. Requires Hanafubuki 0.4.75 or newer in the 0.4 series. The host prepares the Python dependencies and provides the server process, task progress, terminal and embedded chat page.
+Manage local GGUF models and llama-server in Hanafubuki. Install the ZIP from **Settings → Extensions**, then choose **llama.cpp** on the home page. Requires Hanafubuki 0.5.0 or newer (v2 extensions). The host prepares the Python dependencies and provides the server process, task progress, terminal and embedded chat page.
 
 ## Install and maintain a server
 
@@ -23,7 +23,7 @@ The numbered `b…` releases can be marked as previews upstream. The catalogue c
 - **Models** browses the model component, which can point to an existing external directory. Choose directory routing, a local GGUF file, or a Hugging Face repo and filename. For a sharded model, specify its first shard. The installer reuses complete files. The server program lives separately in `core`.
 - **Launch** edits the command line directly or opens a searchable argument editor. Managed builds record `llama-server --help` during installation. Older or imported builds without a record show common options. The editor flags unknown arguments and checks values. Set `--host` to `127.0.0.1`, `localhost` or `0.0.0.0` and set `--port` to a fixed port or omit it for automatic allocation. Changes apply on the next start. The instance terminal adds the build to `PATH` and points `LLAMA_CACHE` to the model directory.
 
-The backend uses `instances = "own-types"` to read current paths and configuration, and `download.fetch` for `api.github.com` through the host proxy. The catalogue caches each page or tag for ten minutes. If a normal read falls back to a stale copy, refresh manually to retry. In extension settings choose when to try GitHub archive and Hugging Face model mirrors. The install task downloads the chosen files, checks available SHA-256 digests, runs the staged server's version check and records the installed build in `core/.hanafubuki-llama.json`. A replacement failure rolls back the program files. A missing or unreadable record leaves user files intact.
+The v2 backend uses the released Host Bridge for current instance paths and configuration and reads the GitHub API directly, respecting the host proxy mode. The catalogue caches each page or tag for ten minutes. If a normal read falls back to a stale copy, refresh manually to retry. In extension settings choose when to try GitHub archive and Hugging Face model mirrors. The install task downloads the chosen files, checks available SHA-256 digests, runs the staged server's version check and records the installed build in `core/.hanafubuki-llama.json`. A replacement failure rolls back the program files. A missing or unreadable record leaves user files intact.
 
 ### Models
 
@@ -47,30 +47,30 @@ Stop the server and open **Models** to list GGUF files, sizes and modification t
 
 ## Development
 
-The API 2 Kardia entry is `backend/main.py`. Its protocol handlers use `hanafubuki_llama/{releases,builds,installation,models,server}` together with the installer. `types/server.toml` describes the instance. The overview uses `ui/status.json`. The three management sections are Vue pages under `web/src/features`, built against the host frame SDK and component kit.
+The v2 HTTP entry is `backend/main.py`. The native HTTP provider registers the localized descriptor `backend/descriptor.json` with the host and serves the eight released lifecycle hooks over a random loopback capability. Management queries use separate bearer-authenticated RPC and native Vue sections, not iframe frames. The original `hanafubuki_llama/` domain and `scripts/install.py` remain the installer. Model operations are separately authenticated, verify instance identity/revision and refuse a running server, with task progress in Task Center. 0.5.0 does not expose a generic backend management operation or an atomic mutation/launch guard; model mutations use the existing installer under a supervised parent-pipe child, with an additional frontend native launch-state check. Stop the instance before managing models.
 
 Use Python 3.11+ and a sibling `../sd-webui-all-in-one` checkout with its dependencies. Set `SD_WEBUI_ALL_IN_ONE` to override its location in the installer tests. Use a separate environment outside the extension directory. A development link must contain no symlinks.
 
 ```sh
-python -m pip install -r requirements.txt "pykardia[host]==0.7.0" pytest ruff ty
+python -m pip install -r requirements.txt pytest ruff jsonschema requests tqdm zstandard py7zr rarfile
 python -m ruff format --check backend hanafubuki_llama scripts tests
 python -m ruff check backend hanafubuki_llama scripts tests
-python -m ty check backend hanafubuki_llama scripts tests
-python -m pytest
 cd web
-npm ci --no-bin-links
+npm ci
 bun run typecheck
 bun run test
 bun run build
+bun run test:bundle
 cd ..
+python -m pytest --ignore=tests/test_real.py
 python scripts/package.py
 ```
 
-The manual **Installer tests** workflow runs the local HTTP and backend tests on Windows, Linux and macOS. The Windows fixture uses the .NET Framework C# compiler to produce a temporary executable. Unix fixtures use the system shell. No GPU or downloaded model is needed.
+The **Extension tests and release** workflow runs the local HTTP and backend tests on Windows, Linux and macOS. The Windows fixture uses the .NET Framework C# compiler to produce a temporary executable. Unix fixtures use the system shell. No GPU or downloaded model is needed.
 
 Run `LLAMA_CPP_REAL_TEST=1 python -m pytest tests/test_real.py` for a networked CPU installation and inference. Also set `LLAMA_CPP_CUDA_MODEL` to a local GGUF on an NVIDIA machine to exercise automatic CUDA selection and layer offload. These tests use temporary directories.
 
-Publish `dist/io.github.licyk.llama-cpp-<version>.zip` and `dist/latest.json` together on the stable `v<version>` release. The host reads the [update index](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest/download/latest.json) for installed packages. Development links are updated from their source directories.
+A matching stable `v<version>` tag triggers CI tests, then automatically publishes the archive and `latest.json` together. Manual dispatch runs tests only. The host reads the [update index](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest/download/latest.json) for installed packages. Development links are updated from their source directories.
 
 ## License
 

@@ -1,43 +1,35 @@
-body {
-  margin: 0;
-}
-html:is([data-page="releases"], [data-page="models"]),
-html:is([data-page="releases"], [data-page="models"]) body,
-html:is([data-page="releases"], [data-page="models"]) #app {
-  height: 100%;
-}
-main,
-.stack {
+.hf-llama,
+.hf-llama .stack {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-inline-size: 0;
 }
-main.fill {
+.hf-llama.fill {
   flex: 1 1 auto;
   height: 100%;
   min-height: 0;
 }
-.actions {
+.hf-llama .actions {
   display: flex;
   gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
 }
-.compact .actions {
+.hf-llama.compact .actions {
   align-items: stretch;
   flex-direction: column;
 }
-.compact .actions .btn {
+.hf-llama.compact .actions .btn {
   width: 100%;
 }
-.caption {
+.hf-llama .caption {
   font: var(--type-caption);
   color: var(--text-secondary);
   margin: 0;
   overflow-wrap: anywhere;
 }
-.fact {
+.hf-llama .fact {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }

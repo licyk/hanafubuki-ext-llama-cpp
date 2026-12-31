@@ -18,18 +18,18 @@ import sys
 import zipfile
 from pathlib import Path
 
-import tomllib
-
 ROOT = Path(__file__).resolve().parent.parent
 # What the package is: these files, and every file under these directories.
 FILES = (
-    "hanafubuki-extension.toml",
+    "extension.json",
+    "dist/index.js",
+    "dist/style.css",
     "LICENSE",
     "README.md",
     "requirements.txt",
     "scripts/install.py",
 )
-DIRECTORIES = ("backend", "hanafubuki_llama", "images", "locales", "schemas", "types", "ui")
+DIRECTORIES = ("backend", "hanafubuki_llama", "images", "locales")
 SKIPPED_PARTS = ("__pycache__",)
 # The newest release's asset, as the manifest's `[update] url` names it.
 LATEST_ASSET = "/releases/latest/download/latest.json"
@@ -64,7 +64,7 @@ def build(out: Path, root: Path = ROOT) -> Path:
     Returns:
         The archive's path.
     """
-    manifest = tomllib.loads((root / "hanafubuki-extension.toml").read_text(encoding="utf-8"))
+    manifest = json.loads((root / "extension.json").read_text(encoding="utf-8"))
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"{manifest['id']}-{manifest['version']}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as target:

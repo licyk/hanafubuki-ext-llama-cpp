@@ -87,7 +87,10 @@ class Host:
 
     def instance(self, instance_id: str) -> dict[str, Any]:
         try:
-            return projection(self.client.instances_get(instance_id))
+            result = projection(self.client.instances_get(instance_id))
+            if result["id"] != instance_id:
+                raise RpcError(INVALID_PARAMS, "Instance identity mismatch")
+            return result
         except (RuntimeError, KeyError, TypeError) as exc:
             raise RpcError(INVALID_PARAMS, "Instance unavailable") from exc
 
@@ -100,8 +103,11 @@ class Host:
         cleaned = {k: v for k, v in original.items() if k in RECORD_FIELDS}
         return {"value": cleaned, "changes": [k for k in original if k not in cleaned]}
 
+    def proxy_mode(self):
+        return self.info().get("preferences", {}).get("network", {}).get("proxyMode", "system")
+
     def proxy(self):
-        mode = self.info().get("preferences", {}).get("network", {}).get("proxyMode", "system")
+        mode = self.proxy_mode()
         if mode == "disabled":
             return {}
         if mode == "manual":

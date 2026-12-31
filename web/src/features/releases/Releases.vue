@@ -6,7 +6,7 @@ import {
   SectionShell,
   UpdateHint,
   VersionEntryList,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/nativeUi";
 import type { Page } from "../../shared/manager";
 import Icon from "../../shared/Icon.vue";
 const props = defineProps<{ page: Page }>();
@@ -148,7 +148,7 @@ const canUpdate = computed(
           :busy="page.busy || page.submitted || page.loading || !!page.error"
           fill
           :empty-text="page.t('noVersions')"
-          @activate="(id) => page.change(id)"
+          @activate="(id: string) => page.change(id)"
         />
         <button
           v-if="page.releases?.more"
