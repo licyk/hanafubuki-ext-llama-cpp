@@ -21,6 +21,7 @@ function setup(
       requests.push([name, params]);
       if (name === "models")
         return { running, selected: "a.gguf", rows: [] } as T;
+      if (name === "download-model") return {taskId: "download-task"} as T;
       if (name === "status") return status as T;
       if (name === "builds")
         return {
@@ -140,6 +141,9 @@ test("models use maintenance calls and warn when removing the startup file", asy
   const values = { hfRepo: "owner/name", hfFile: "folder/x.gguf" };
   await page.manageModel(values);
   expect(requests).toContainEqual(["download-model", values]);
+  expect(page.downloadTaskId).toBe("download-task");
+  await page.cancelModelDownload();
+  expect(requests).toContainEqual(["cancel-download-model", {taskId:"download-task"}]);
   const active = setup("models", "", true);
   await active.page.refresh();
   await active.page.manageModel({ path: "a.gguf" });

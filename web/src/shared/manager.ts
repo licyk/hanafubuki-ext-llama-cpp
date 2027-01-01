@@ -31,6 +31,8 @@ export function manager(id: PageId, client: Client) {
     submitted: false,
     models: shallowRef<Models | null>(null),
     modelWarning: false,
+    downloadTaskId: "",
+    modelDeleted: false,
     status: shallowRef<Status | null>(null),
     releases: shallowRef<Releases | null>(null),
     builds: shallowRef<Builds | null>(null),
@@ -56,6 +58,8 @@ export function manager(id: PageId, client: Client) {
           const inventory = await client.call<Models>("models");
           if (sequence === generation) {
             page.models = inventory;
+            page.downloadTaskId = inventory.downloadTaskId || "";
+            page.submitted = !!page.downloadTaskId;
             if (inventory.selected) page.modelWarning = false;
           }
           return;
@@ -161,12 +165,24 @@ export function manager(id: PageId, client: Client) {
         return;
       const selected = page.models.selected;
       return page.act(async () => {
-        await client.call(
-          "path" in request ? "delete-model" : "download-model",
-          request,
-        );
-        page.modelWarning = "path" in request && selected === request.path;
-        page.submitted = true;
+        page.modelDeleted = false;
+        if ("path" in request) {
+          await client.call("delete-model", request);
+          await page.refresh();
+          page.modelWarning = selected === request.path;
+          page.modelDeleted = true;
+        } else {
+          const result = await client.call<{taskId: string}>("download-model", request);
+          page.downloadTaskId = result.taskId;
+          page.submitted = true;
+        }
+      });
+    },
+    cancelModelDownload() {
+      if (!page.downloadTaskId) return;
+      return page.act(async () => {
+        await client.call("cancel-download-model", {taskId: page.downloadTaskId});
+        await page.refresh();
       });
     },
     showBuilds() {

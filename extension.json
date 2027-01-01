@@ -10,7 +10,7 @@
     "zh": "安装、运行和更新 llama.cpp 的 llama-server，并在 Hanafubuki 中打开其聊天页面。"
   },
   "engines": {
-    "hanafubuki": ">=0.5.0"
+    "hanafubuki": ">=0.5.3"
   },
   "frontend": {
     "entry": "dist/index.js",

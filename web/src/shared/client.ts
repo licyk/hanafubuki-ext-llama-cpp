@@ -32,6 +32,9 @@ export function nativeClient(api:ExtensionApi, id:string, change:(page:PageId)=>
       const current = await snapshot();
       const mutating = method === "download-model" || method === "delete-model";
       if (mutating && (await active() || current.install.lifecycle.state!=="ready" || current.availability.state!=="available")) throw Error("Stop the instance before managing models");
+      if (method === "delete-model") {
+        return await api.instances.runOperation(id,method,{...args,expectedTypeId:TYPE,expectedInstanceIdentity:current.install.instanceIdentity,expectedConfigRevision:current.instance.configRevision}) as T;
+      }
       const data = await nativeRpc<T>(api,method,{...args,instanceId:id,identity:current.install.instanceIdentity,revision:current.instance.configRevision});
       if ((method==="status" || method==="models") && data && typeof data==="object") {
         const running = await active();

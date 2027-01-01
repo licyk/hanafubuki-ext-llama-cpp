@@ -69,10 +69,13 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--hf-file", help="the .gguf file's path in the repository")
     parser.add_argument("--hf-mirror", choices=("auto", "always", "off"), default="auto")
     parser.add_argument("--hf-endpoint", help="one Hugging Face endpoint instead of the mirrors")
+    parser.add_argument("--model-staging", help=argparse.SUPPRESS)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--only-model", action="store_true")
     mode.add_argument("--delete-model")
     args = parser.parse_args(argv)
+    if args.model_staging and not args.only_model:
+        parser.error("--model-staging needs --only-model")
     if args.only_model and not args.hf_repo:
         parser.error("--only-model needs --hf-repo")
     if args.hf_repo and not args.hf_file:

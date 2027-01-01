@@ -81,6 +81,8 @@
     "deleteWarning": "This permanently deletes “{value}” from disk, including the original in an external directory. This cannot be undone.",
     "changeModel": "This is the startup model. Change the model source or file before starting again.",
     "stopModels": "Stop the server before adding or deleting models.",
+    "cancelModelDownload": "Cancel download",
+    "modelDeleted": "Model deleted.",
     "modelSubmitted": "Task submitted. Follow it in Task Center and refresh the list when finished.",
     "emptyModels": "No GGUF files yet.",
     "startupModel": "Startup model",

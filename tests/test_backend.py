@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from hanafubuki_sdk import HostClient
-from support import ROOT, SD_WEBUI_ALL_IN_ONE
+from support import ROOT
 
 from backend.protocol import plans
 from backend.protocol.transport import ProviderApp
@@ -757,25 +757,159 @@ def test_native_provider_and_rpc_are_separately_authenticated(host, instance):
     assert host.request("/rpc", request)[0] == 400
 
 
-def test_native_model_removal_requires_current_identity_and_revision(host, instance, monkeypatch):
-    import time
-
-    # The isolated subprocess runs the real installer but only removes a synthetic file.
-    monkeypatch.setenv("PYTHONPATH", str(SD_WEBUI_ALL_IN_ONE))
-    request = {
-        "method": "delete-model",
-        "payload": {"instanceId": "i1", "identity": "id1", "revision": 0, "path": "sub/b.gguf"},
+def native_operation(host, instance, **values):
+    row = host.answers["instances.ofType"]["instances"][0]
+    return {
+        "typeId": TYPE,
+        "operation": "delete-model",
+        "taskId": "ext-op:i1:delete-model:123",
+        "instance": {"id": "i1", "root": str(instance), "components": row["components"]},
+        "values": {
+            "path": "sub/b.gguf",
+            "expectedInstanceIdentity": "id1",
+            "expectedConfigRevision": 1,
+            "expectedTypeId": TYPE,
+            **values,
+        },
     }
-    assert host.request("/rpc", request)[0] == 400
+
+
+def test_native_model_removal_requires_host_operation_and_guards(host, instance):
+    endpoint = "/" + host.app.capability + "/provider/operation"
+    request = native_operation(host, instance, expectedConfigRevision=0)
+    assert host.request(endpoint, request)[0] == 400
+    assert (
+        host.request(endpoint, native_operation(host, instance, expectedTypeId="unknown"))[0] == 400
+    )
+    assert (
+        host.request(endpoint, native_operation(host, instance, expectedInstanceIdentity="other"))[
+            0
+        ]
+        == 400
+    )
+    assert host.request(endpoint, native_operation(host, instance, path="../other.gguf"))[0] == 400
+    assert (
+        host.request(
+            "/rpc",
+            {
+                "method": "delete-model",
+                "payload": {
+                    "instanceId": "i1",
+                    "identity": "id1",
+                    "revision": 1,
+                    "path": "sub/b.gguf",
+                },
+            },
+        )[0]
+        == 400
+    )
     assert (instance / "models/sub/b.gguf").exists()
-    request["payload"]["revision"] = 1
-    assert host.request("/rpc", request)[0] == 200
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and not any(m == "tasks.finish" for m, _ in host.calls):
-        time.sleep(0.1)
+    request = native_operation(host, instance)
+    assert host.request(endpoint, request, headers={"Origin": "http://127.0.0.1"})[0] == 403
+    with host.app.lock:
+        host.app.busy.add("i1")
+    assert host.request(endpoint, request)[0] == 400
+    with host.app.lock:
+        host.app.busy.clear()
+    request["instance"]["root"] = str(instance.parent)
+    assert host.request(endpoint, request)[0] == 400
+    assert (instance / "models/sub/b.gguf").exists()
+    response = host.request(endpoint, native_operation(host, instance))
+    assert response == (200, {"message": "Model deleted", "result": {"path": "sub/b.gguf"}})
     assert not (instance / "models/sub/b.gguf").exists()
     assert (instance / "models/a.gguf").exists()
-    assert any(m == "tasks.finish" and p["status"] == "completed" for m, p in host.calls)
+    assert not host.app.busy and not host.app.operations
+    assert not any(m == "tasks.begin" for m, _ in host.calls), "host owns operation task"
+
+
+def test_provider_cancel_precedes_delete_without_mutation(host, instance):
+    request = native_operation(host, instance)
+    prefix = "/" + host.app.capability + "/provider/"
+    cancel = {k: request[k] for k in ("typeId", "operation", "taskId")}
+    assert host.request(prefix + "operation_cancel", cancel)[0] == 200
+    assert host.request(prefix + "operation", request)[0] == 400
+    assert (instance / "models/sub/b.gguf").exists()
+    assert not host.app.busy and not host.app.operations
+
+
+def test_cancel_long_download_kills_child_and_cleans_private_staging(host, instance, monkeypatch):
+    import time
+    from threading import Event
+
+    started = Event()
+    ended = Event()
+    staging = []
+
+    class Child:
+        stdin = None
+        returncode = None
+
+        def __init__(self, argv, **kwargs):
+            directory = Path(argv[argv.index("--model-staging") + 1])
+            staging.append(directory)
+            (directory / "model.tmp").write_bytes(b"partial")
+            started.set()
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = 1
+
+        def wait(self):
+            ended.set()
+            return self.returncode
+
+    monkeypatch.setattr("backend.protocol.transport.subprocess.Popen", Child)
+    payload = {
+        "instanceId": "i1",
+        "identity": "id1",
+        "revision": 1,
+        "hfRepo": "owner/name",
+        "hfFile": "one.gguf",
+    }
+    code, response = host.request("/rpc", {"method": "download-model", "payload": payload})
+    assert code == 200
+    assert started.wait(5)
+    task_id = response["result"]["taskId"]
+    assert (
+        host.request("/rpc", {"method": "models", "payload": payload})[1]["result"][
+            "downloadTaskId"
+        ]
+        == task_id
+    )
+    assert (
+        host.request(
+            "/rpc", {"method": "cancel-download-model", "payload": {**payload, "taskId": "bad"}}
+        )[0]
+        == 400
+    )
+    assert (
+        host.request(
+            "/rpc",
+            {
+                "method": "cancel-download-model",
+                "payload": {**payload, "taskId": task_id, "revision": 0},
+            },
+        )[0]
+        == 400
+    )
+    assert not ended.is_set()
+    assert (
+        host.request(
+            "/rpc", {"method": "cancel-download-model", "payload": {**payload, "taskId": task_id}}
+        )[0]
+        == 200
+    )
+    assert ended.wait(5)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not any(m == "tasks.finish" for m, _ in host.calls):
+        time.sleep(0.05)
+    assert any(m == "tasks.finish" and p["status"] == "cancelled" for m, p in host.calls)
+    assert not staging[0].exists()
+    assert not host.app.busy and not host.app.download_jobs
+    assert (instance / "models/a.gguf").exists()
+    assert (instance / "models/sub/b.gguf").exists()
 
 
 @pytest.mark.parametrize(

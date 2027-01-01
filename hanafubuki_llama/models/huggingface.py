@@ -59,9 +59,21 @@ def download_model(args: argparse.Namespace, models: Path, *, adding: bool = Fal
         quoted = urllib.parse.quote(path)
         candidates = [f"{endpoint}/{args.hf_repo}/resolve/main/{quoted}" for endpoint in endpoints]
         if adding:
-            with tempfile.TemporaryDirectory(dir=models) as staging:
-                downloaded = download(candidates, Path(staging), target.name, oid)
+            # A supervised download supplies a private staging directory so its
+            # parent can remove unfinished transfers even when the child is killed.
+            parent = getattr(args, "model_staging", None)
+            if parent:
+                root = Path(parent)
+                if root.is_symlink() or root.resolve(strict=True).parent != models.resolve(
+                    strict=True
+                ):
+                    raise InstallError("Invalid model staging directory")
+                downloaded = download(candidates, root, target.name, oid)
                 downloaded.rename(target)
+            else:
+                with tempfile.TemporaryDirectory(dir=models) as staging:
+                    downloaded = download(candidates, Path(staging), target.name, oid)
+                    downloaded.rename(target)
         else:
             download(candidates, models, target.name, lfs.get("oid"))
 

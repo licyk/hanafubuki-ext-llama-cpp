@@ -2,7 +2,7 @@
 
 [中文](#中文) · [Download the extension](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest) · [llama.cpp builds](https://github.com/ggml-org/llama.cpp/releases)
 
-Manage local GGUF models and llama-server in Hanafubuki. Install the ZIP from **Settings → Extensions**, then choose **llama.cpp** on the home page. Requires Hanafubuki 0.5.0 or newer (v2 extensions). The host prepares the Python dependencies and provides the server process, task progress, terminal and embedded chat page.
+Manage local GGUF models and llama-server in Hanafubuki. Install the ZIP from **Settings → Extensions**, then choose **llama.cpp** on the home page. Requires Hanafubuki 0.5.3 or newer (v2 extensions). The host prepares the Python dependencies and provides the server process, task progress, terminal and embedded chat page.
 
 ## Install and maintain a server
 
@@ -31,7 +31,7 @@ Stop the server and open **Models** to list GGUF files, sizes and modification t
 
 ## 中文
 
-在 **设置 → 扩展** 安装 [Release 中的 ZIP](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest)，从首页创建 llama.cpp 实例。支持 0.4.75 及更高的 0.4 系列宿主。主程序、模型和扩展分开更新。
+在 **设置 → 扩展** 安装 [Release 中的 ZIP](https://github.com/licyk/hanafubuki-ext-llama-cpp/releases/latest)，从首页创建 llama.cpp 实例。支持 0.5.3 或更高版本宿主。主程序、模型和扩展分开更新。
 
 - **版本**和**构建**默认留空。宿主提供的 sd-webui-all-in-one 检测硬件，扩展按平台、架构和真实发布文件选择构建，无需安装 PyTorch。NVIDIA 优先选择驱动支持的 CUDA 主包和同一发布内的匹配运行库，其他设备可按条件选择 ROCm、SYCL、Metal 或 CPU。
 - **导入**已有的 llama-server 时，如果缺少可用的安装记录，版本会显示为未记录。扩展不会为了识别版本运行该程序。手动选择版本会替换程序文件并生成之后检查更新所需的记录。
@@ -47,7 +47,7 @@ Stop the server and open **Models** to list GGUF files, sizes and modification t
 
 ## Development
 
-The v2 HTTP entry is `backend/main.py`. The native HTTP provider registers the localized descriptor `backend/descriptor.json` with the host and serves the eight released lifecycle hooks over a random loopback capability. Management queries use separate bearer-authenticated RPC and native Vue sections, not iframe frames. The original `hanafubuki_llama/` domain and `scripts/install.py` remain the installer. Model operations are separately authenticated, verify instance identity/revision and refuse a running server, with task progress in Task Center. 0.5.0 does not expose a generic backend management operation or an atomic mutation/launch guard; model mutations use the existing installer under a supervised parent-pipe child, with an additional frontend native launch-state check. Stop the instance before managing models.
+The v2 HTTP entry is `backend/main.py`. The native HTTP provider registers the localized descriptor `backend/descriptor.json` with the host and serves the released lifecycle and operation hooks over a random loopback capability. Management queries use separate bearer-authenticated RPC and native Vue sections, not iframe frames. The original `hanafubuki_llama/` domain and `scripts/install.py` remain the installer. Model removal uses the host-exclusive provider operation with instance identity, revision and component path guards, and can be cancelled before the atomic unlink. Model downloads may take hours; Hanafubuki 0.5.3 has a 120-second synchronous provider HTTP timeout, so downloads retain the supervised parent-pipe child and separate authenticated job tracked in Task Center, with instance guards and local install/launch-plan exclusion rather than an incorrectly released host lease. Cancel unfinished downloads from Models; verified completed shards are preserved and unfinished staging files are removed. Stop the instance before managing models.
 
 Use Python 3.11+ and a sibling `../sd-webui-all-in-one` checkout with its dependencies. Set `SD_WEBUI_ALL_IN_ONE` to override its location in the installer tests. Use a separate environment outside the extension directory. A development link must contain no symlinks.
 

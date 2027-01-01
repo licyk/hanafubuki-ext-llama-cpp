@@ -92,7 +92,14 @@ async function remove() {
       v-if="page.submitted"
       severity="info"
       :message="page.t('modelSubmitted')"
-    />
+    >
+      <template #action>
+        <button type="button" class="btn" :disabled="page.busy || !page.downloadTaskId" @click="page.cancelModelDownload()">
+          {{ page.t('cancelModelDownload') }}
+        </button>
+      </template>
+    </InfoBar>
+    <InfoBar v-if="page.modelDeleted" severity="success" :message="page.t('modelDeleted')" @dismiss="page.modelDeleted = false" />
     <InfoBar
       v-if="page.modelWarning"
       severity="warning"

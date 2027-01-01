@@ -45,5 +45,6 @@ export interface Models {
   path: string;
   running: boolean;
   selected: string | null;
+  downloadTaskId?: string | null;
   rows: { name: string; size: number; modified: number }[];
 }
