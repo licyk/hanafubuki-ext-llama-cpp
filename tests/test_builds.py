@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -45,10 +46,16 @@ def test_platforms(release, system, arch, device, variant, reason):
     assert result.document()["asset"]["digest"].startswith("sha256:")
 
 
-def test_detector_uses_host_category_with_one_snapshot(monkeypatch):
+@pytest.mark.parametrize("platform,category", [("linux", "cuda"), ("darwin", "mps")])
+def test_detector_uses_host_category_with_one_snapshot(monkeypatch, platform, category):
     from sd_webui_all_in_one.pytorch_manager import gpu_detector as gpu
 
+    # The real AIO classifier prioritizes Metal on macOS, regardless of the
+    # supplied PCI card snapshot. Make this synthetic fixture deterministic
+    # without replacing the classifier or modifying Python's global sys.platform.
+    monkeypatch.setattr(gpu, "sys", SimpleNamespace(platform=platform))
     calls = []
+    probes = []
 
     def devices():
         calls.append("snapshot")
@@ -58,12 +65,27 @@ def test_detector_uses_host_category_with_one_snapshot(monkeypatch):
         ]
 
     monkeypatch.setattr(gpu, "get_gpu_list", devices)
-    monkeypatch.setattr(gpu, "get_cuda_version", lambda: 13.5)
-    monkeypatch.setattr(gpu, "get_cuda_comp_cap", lambda: 8.6)
+
+    def cuda_version():
+        probes.append("cuda-version")
+        return 13.5
+
+    def cuda_capability():
+        probes.append("cuda-capability")
+        return 8.6
+
+    monkeypatch.setattr(gpu, "get_cuda_version", cuda_version)
+    monkeypatch.setattr(gpu, "get_cuda_comp_cap", cuda_capability)
     device = detect()
     assert calls == ["snapshot"]
-    assert device.category == "cuda"
+    assert device.category == category
     assert device.names == ("Intel(R) Arc", "NVIDIA GeForce RTX 3090")
+    if category == "cuda":
+        assert probes == ["cuda-version", "cuda-capability"]
+        assert (device.cuda, device.capability) == (13.5, 8.6)
+    else:
+        assert probes == []
+        assert (device.cuda, device.capability) == (0.0, 0.0)
 
     def failed():
         raise OSError("driver offline")
